@@ -1,15 +1,54 @@
 // use prisma-8
-
 capabilities {
   +postgres18
   +postgresDriver
 }
 
-model User {
-  id        Int                @id @default(autoincrement())
-  email     String             @unique
-  username  String?
-  name      String?
-  createdAt DateTime           @default(now()) @onCreate(now())
-  updatedAt temporal.UpdatedAt
+model Ticket {
+  id            String                           @id
+  eventId       String                           @map("event_id")
+  tier          String
+  section       String
+  rowLabel      String                           @map("row_label")
+  seatNumber    Int                              @map("seat_number")
+  priceUsd      Decimal(precision: 10, scale: 2) @map("price_usd")
+  status        String                           @default("available")
+  version       Int                              @default(1)
+  activeBooking ActiveBookingTicket?
+
+  @@index([tier, status, id], map: "idx_tickets_tier_status")
+  @@map("tickets")
+}
+
+model Booking {
+  id             String                           @id
+  eventId        String                           @map("event_id")
+  buyerId        String                           @map("buyer_name")
+  buyerCountry   String                           @map("buyer_country")
+  buyerRegion    String                           @map("buyer_region")
+  ticketIds      Json                             @map("ticket_ids")
+  tierCounts     Json                             @map("tier_counts")
+  totalUsd       Decimal(precision: 10, scale: 2) @map("total_usd")
+  currency       String                           @default("USD")
+  paymentStatus  String                           @map("payment_status")
+  status         String
+  idempotencyKey String?                          @unique @map("idempotency_key")
+  createdAt      TimestamptzJsDate(6)             @default(now()) @map("created_at")
+  cancelledAt    TimestamptzJsDate(6)?            @map("cancelled_at")
+  activeTickets  ActiveBookingTicket[]
+
+  @@map("bookings")
+}
+
+// Defense-in-depth constraint: ticket_id is PRIMARY KEY, so PostgreSQL guarantees
+// a single ticket can belong to at most one active booking at any time.
+model ActiveBookingTicket {
+  ticketId   String               @id @map("ticket_id")
+  bookingId  String               @map("booking_id")
+  reservedAt TimestamptzJsDate(6) @default(now()) @map("reserved_at")
+
+  ticket     Ticket               @relation(fields: [ticketId], references: [id], onDelete: Cascade)
+  booking    Booking              @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+
+  @@map("active_booking_tickets")
 }
