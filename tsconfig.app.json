@@ -28,6 +28,6 @@
       ]
     },
   },
-  "include": ["src"],
+  "include": ["src", "shared"],
   "exclude": ["dist"]
 }
