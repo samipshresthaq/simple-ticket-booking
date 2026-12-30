@@ -14,15 +14,25 @@
     "start:client": "vite preview --port=3000 --host=0.0.0.0",
     "start:server": "node server/server.js",
     "lint": "oxlint",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "contract:emit": "prisma contract emit"
   },
   "dependencies": {
+    "@prisma/orm-family-sql": "^8.0.1",
+    "@prisma/orm-framework": "^8.0.1",
+    "@prisma/orm-postgres": "^8.0.1",
+    "@prisma/orm-target-postgres": "^8.0.1",
+    "@prisma/orm-toolchain": "^8.0.1",
     "@tailwindcss/vite": "^4.3.5",
+    "@types/pg": "^8.20.0",
+    "dotenv": "^18.0.10",
     "express": "^5.3.0",
     "lucide-react": "^1.97.0",
+    "pg": "^8.22.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
-    "tailwindcss": "^4.3.5"
+    "tailwindcss": "^4.3.5",
+    "temporal-polyfill": "^1.0.8"
   },
   "devDependencies": {
     "@types/express": "^5.0.6",
@@ -31,6 +41,7 @@
     "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^6.3.1",
     "oxlint": "^1.98.0",
+    "prisma": "^8.0.1",
     "tsx": "^4.23.18",
     "typescript": "~7.1.2",
     "vite": "^8.4.5"
