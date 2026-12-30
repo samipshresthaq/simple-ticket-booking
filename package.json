@@ -9,13 +9,15 @@
     "dev:server": "PORT=3001 tsx watch server/server.ts",
     "build": "npm run build:client && npm run build:server",
     "build:client": "tsc -b && vite build",
-    "build:server": "prisma generate && esbuild server/server.ts --bundle --platform=node --format=esm --packages=external --outfile=server/server.js",
+    "build:server": "prisma contract emit && esbuild server/server.ts --bundle --platform=node --format=esm --packages=external --outfile=build/server.js",
     "start": "npm run start:server",
     "start:client": "vite preview --port=3000 --host=0.0.0.0",
-    "start:server": "node server/server.js",
+    "start:server": "node build/server.js",
     "lint": "oxlint",
     "preview": "vite preview",
-    "contract:emit": "prisma contract emit"
+    "contract:emit": "prisma contract emit",
+    "db:init": "prisma db init",
+    "db:seed": "tsx prisma/seed.ts"
   },
   "dependencies": {
     "@prisma/orm-family-sql": "^8.0.1",
@@ -32,7 +34,8 @@
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "tailwindcss": "^4.3.5",
-    "temporal-polyfill": "^1.0.8"
+    "temporal-polyfill": "^1.0.8",
+    "zod": "^4.6.7"
   },
   "devDependencies": {
     "@types/express": "^5.0.6",
