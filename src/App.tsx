@@ -1,13 +1,16 @@
 import { useCallback, useEffect, useState } from "react";
 import { SeatMapSection } from "./components/SeatMapView";
 import type { TicketResponse } from "../shared/types";
-import { fetchTicket } from "./lib/api";
+import { fetchTicket, resetBookings } from "./lib/api";
 
 import { CheckoutBox } from "./components/CheckoutBox.tsx";
 
 function App() {
   const [catalog, setCatalog] = useState<TicketResponse | null>(null);
   const [selectedTicketIds, setSelectedTicketIds] = useState<string[]>([]);
+
+  const [actionError, setActionError] = useState<string | null>(null);
+  const [resetting, setResetting] = useState(false);
 
   const [checkoutOpen, setCheckoutOpen] = useState(false);
 
@@ -56,6 +59,22 @@ function App() {
     loadData();
   };
 
+  const handleReset = async () => {
+    setActionError(null);
+    setResetting(true);
+    try {
+      await resetBookings();
+      handleClearCart();
+      await loadData();
+    } catch (err) {
+      setActionError(
+        err instanceof Error ? err.message : "Unable to reset inventory.",
+      );
+    } finally {
+      setResetting(false);
+    }
+  };
+
   useEffect(() => {
     loadData();
   }, [loadData]);
@@ -93,9 +112,12 @@ function App() {
         <SeatMapSection
           tickets={catalog.tickets}
           selectedTicketIds={selectedTicketIds}
+          resetting={resetting}
+          actionError={actionError}
           onToggleSeat={handleToggleSeat}
           onClearSelection={() => setSelectedTicketIds([])}
           onOpenCheckout={() => setCheckoutOpen(true)}
+          handleReset={handleReset}
         />
       )}
 
