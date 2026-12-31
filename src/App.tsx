@@ -75,6 +75,22 @@ function App() {
     }
   };
 
+  // Subscribe to SSE updates so multiple global tabs stay synchronized.
+  useEffect(() => {
+    const source = new EventSource("/api/stream");
+    source.onmessage = (event) => {
+      try {
+        const msg = JSON.parse(event.data) as { type?: string };
+        if (msg.type === "inventory_updated") {
+          loadData();
+        }
+      } catch {
+        // Ignore malformed keepalive frames.
+      }
+    };
+    return () => source.close();
+  }, [loadData]);
+
   useEffect(() => {
     loadData();
   }, [loadData]);
