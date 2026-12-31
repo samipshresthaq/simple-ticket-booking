@@ -16,12 +16,9 @@ async function main() {
     id: ticket.id,
     eventId: ticket.eventId,
     tier: ticket.tier,
-    section: ticket.section,
-    rowLabel: ticket.rowLabel,
     seatNumber: ticket.seatNumber,
-    priceUsd: BigNumber(ticket.priceUsd),
+    price: BigNumber(ticket.priceUsd),
     status: "available",
-    version: 1,
   }));
 
   if (shouldReset) {

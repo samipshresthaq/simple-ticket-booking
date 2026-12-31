@@ -15,7 +15,10 @@
     "start:server": "node build/server.js",
     "lint": "oxlint",
     "preview": "vite preview",
-    "contract:emit": "prisma contract emit",
+    "db:generate": "prisma contract emit",
+    "db:push": "prisma db update",
+    "db:migrate": "prisma migration plan",
+    "db:deploy": "prisma db migrate",
     "db:init": "prisma db init",
     "db:seed": "tsx prisma/seed.ts"
   },

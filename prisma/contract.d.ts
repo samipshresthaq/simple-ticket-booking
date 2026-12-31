@@ -18,7 +18,7 @@ import type {
 } from '@prisma/orm-postgres/contract-types';
 
 export type StorageHash =
-  StorageHashBase<'f03585a62f4df5c1c05122c5f90528f7ab0af6695db7dca5c69c200cec2facd1'>;
+  StorageHashBase<'a48cfc178c66e30466f1614571801fce6e4fb01048933b19d0c7f9941179376b'>;
 export type ExecutionHash = ExecutionHashBase<string>;
 export type ProfileHash =
   ProfileHashBase<'920532fde7341fbe4f5288c999ab3fa01252b7c83634ff4234ad3e8c751e2cc7'>;
@@ -332,9 +332,7 @@ export namespace Models {
     readonly [RelationKeys]?: 'booking' | 'ticket';
   };
   export type public_Booking = {
-    buyerCountry: FieldOutputTypes['public']['Booking']['buyerCountry'];
-    buyerName: FieldOutputTypes['public']['Booking']['buyerName'];
-    buyerRegion: FieldOutputTypes['public']['Booking']['buyerRegion'];
+    buyerId: FieldOutputTypes['public']['Booking']['buyerId'];
     cancelledAt: FieldOutputTypes['public']['Booking']['cancelledAt'];
     createdAt: FieldOutputTypes['public']['Booking']['createdAt'];
     currency: FieldOutputTypes['public']['Booking']['currency'];
@@ -350,19 +348,12 @@ export namespace Models {
     readonly [RelationKeys]?: 'activeTickets';
   };
   export type public_Ticket = {
-    bookedAt: FieldOutputTypes['public']['Ticket']['bookedAt'];
-    bookedByCountry: FieldOutputTypes['public']['Ticket']['bookedByCountry'];
-    bookedByName: FieldOutputTypes['public']['Ticket']['bookedByName'];
-    bookingId: FieldOutputTypes['public']['Ticket']['bookingId'];
     eventId: FieldOutputTypes['public']['Ticket']['eventId'];
     id: FieldOutputTypes['public']['Ticket']['id'];
-    priceUsd: FieldOutputTypes['public']['Ticket']['priceUsd'];
-    rowLabel: FieldOutputTypes['public']['Ticket']['rowLabel'];
+    price: FieldOutputTypes['public']['Ticket']['price'];
     seatNumber: FieldOutputTypes['public']['Ticket']['seatNumber'];
-    section: FieldOutputTypes['public']['Ticket']['section'];
     status: FieldOutputTypes['public']['Ticket']['status'];
     tier: FieldOutputTypes['public']['Ticket']['tier'];
-    version: FieldOutputTypes['public']['Ticket']['version'];
     activeBooking: public_ActiveBookingTicket | null;
     readonly [RelationKeys]?: 'activeBooking';
   };
@@ -456,19 +447,7 @@ type ContractBase = Omit<
             };
             readonly bookings: {
               columns: {
-                readonly buyer_country: {
-                  readonly dataType: 'pg/text';
-                  readonly codecId: 'pg/text@1';
-                  readonly nullable: false;
-                  readonly many: false;
-                };
-                readonly buyer_name: {
-                  readonly dataType: 'pg/text';
-                  readonly codecId: 'pg/text@1';
-                  readonly nullable: false;
-                  readonly many: false;
-                };
-                readonly buyer_region: {
+                readonly buyer_id: {
                   readonly dataType: 'pg/text';
                   readonly codecId: 'pg/text@1';
                   readonly nullable: false;
@@ -556,31 +535,6 @@ type ContractBase = Omit<
             };
             readonly tickets: {
               columns: {
-                readonly booked_at: {
-                  readonly dataType: 'pg/timestamptz';
-                  readonly codecId: 'pg/timestamptz-date@1';
-                  readonly nullable: true;
-                  readonly typeParams: { readonly precision: 6 };
-                  readonly many: false;
-                };
-                readonly booked_by_country: {
-                  readonly dataType: 'pg/text';
-                  readonly codecId: 'pg/text@1';
-                  readonly nullable: true;
-                  readonly many: false;
-                };
-                readonly booked_by_name: {
-                  readonly dataType: 'pg/text';
-                  readonly codecId: 'pg/text@1';
-                  readonly nullable: true;
-                  readonly many: false;
-                };
-                readonly booking_id: {
-                  readonly dataType: 'pg/text';
-                  readonly codecId: 'pg/text@1';
-                  readonly nullable: true;
-                  readonly many: false;
-                };
                 readonly event_id: {
                   readonly dataType: 'pg/text';
                   readonly codecId: 'pg/text@1';
@@ -593,28 +547,16 @@ type ContractBase = Omit<
                   readonly nullable: false;
                   readonly many: false;
                 };
-                readonly price_usd: {
+                readonly price: {
                   readonly dataType: 'pg/numeric';
                   readonly codecId: 'pg/numeric-bignumber@1';
                   readonly nullable: false;
                   readonly typeParams: { readonly precision: 10; readonly scale: 2 };
                   readonly many: false;
                 };
-                readonly row_label: {
-                  readonly dataType: 'pg/text';
-                  readonly codecId: 'pg/text@1';
-                  readonly nullable: false;
-                  readonly many: false;
-                };
                 readonly seat_number: {
                   readonly dataType: 'pg/int4';
                   readonly codecId: 'pg/int4@1';
-                  readonly nullable: false;
-                  readonly many: false;
-                };
-                readonly section: {
-                  readonly dataType: 'pg/text';
-                  readonly codecId: 'pg/text@1';
                   readonly nullable: false;
                   readonly many: false;
                 };
@@ -632,16 +574,6 @@ type ContractBase = Omit<
                   readonly dataType: 'pg/text';
                   readonly codecId: 'pg/text@1';
                   readonly nullable: false;
-                  readonly many: false;
-                };
-                readonly version: {
-                  readonly dataType: 'pg/int4';
-                  readonly codecId: 'pg/int4@1';
-                  readonly nullable: false;
-                  readonly default: {
-                    readonly kind: 'literal';
-                    readonly value: DefaultLiteralValue<'pg/int4@1', 1>;
-                  };
                   readonly many: false;
                 };
               };
@@ -735,15 +667,7 @@ type ContractBase = Omit<
           };
           readonly Booking: {
             readonly fields: {
-              readonly buyerCountry: {
-                readonly nullable: false;
-                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
-              };
-              readonly buyerName: {
-                readonly nullable: false;
-                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
-              };
-              readonly buyerRegion: {
+              readonly buyerId: {
                 readonly nullable: false;
                 readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
               };
@@ -821,9 +745,7 @@ type ContractBase = Omit<
               readonly table: 'bookings';
               readonly namespaceId: 'public';
               readonly fields: {
-                readonly buyerCountry: { readonly column: 'buyer_country' };
-                readonly buyerName: { readonly column: 'buyer_name' };
-                readonly buyerRegion: { readonly column: 'buyer_region' };
+                readonly buyerId: { readonly column: 'buyer_id' };
                 readonly cancelledAt: { readonly column: 'cancelled_at' };
                 readonly createdAt: { readonly column: 'created_at' };
                 readonly currency: { readonly column: 'currency' };
@@ -840,26 +762,6 @@ type ContractBase = Omit<
           };
           readonly Ticket: {
             readonly fields: {
-              readonly bookedAt: {
-                readonly nullable: true;
-                readonly type: {
-                  readonly kind: 'scalar';
-                  readonly codecId: 'pg/timestamptz-date@1';
-                  readonly typeParams: { readonly precision: 6 };
-                };
-              };
-              readonly bookedByCountry: {
-                readonly nullable: true;
-                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
-              };
-              readonly bookedByName: {
-                readonly nullable: true;
-                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
-              };
-              readonly bookingId: {
-                readonly nullable: true;
-                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
-              };
               readonly eventId: {
                 readonly nullable: false;
                 readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
@@ -868,7 +770,7 @@ type ContractBase = Omit<
                 readonly nullable: false;
                 readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
               };
-              readonly priceUsd: {
+              readonly price: {
                 readonly nullable: false;
                 readonly type: {
                   readonly kind: 'scalar';
@@ -876,17 +778,9 @@ type ContractBase = Omit<
                   readonly typeParams: { readonly precision: 10; readonly scale: 2 };
                 };
               };
-              readonly rowLabel: {
-                readonly nullable: false;
-                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
-              };
               readonly seatNumber: {
                 readonly nullable: false;
                 readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/int4@1' };
-              };
-              readonly section: {
-                readonly nullable: false;
-                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
               };
               readonly status: {
                 readonly nullable: false;
@@ -895,10 +789,6 @@ type ContractBase = Omit<
               readonly tier: {
                 readonly nullable: false;
                 readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
-              };
-              readonly version: {
-                readonly nullable: false;
-                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/int4@1' };
               };
             };
             readonly relations: {
@@ -919,19 +809,12 @@ type ContractBase = Omit<
               readonly table: 'tickets';
               readonly namespaceId: 'public';
               readonly fields: {
-                readonly bookedAt: { readonly column: 'booked_at' };
-                readonly bookedByCountry: { readonly column: 'booked_by_country' };
-                readonly bookedByName: { readonly column: 'booked_by_name' };
-                readonly bookingId: { readonly column: 'booking_id' };
                 readonly eventId: { readonly column: 'event_id' };
                 readonly id: { readonly column: 'id' };
-                readonly priceUsd: { readonly column: 'price_usd' };
-                readonly rowLabel: { readonly column: 'row_label' };
+                readonly price: { readonly column: 'price' };
                 readonly seatNumber: { readonly column: 'seat_number' };
-                readonly section: { readonly column: 'section' };
                 readonly status: { readonly column: 'status' };
                 readonly tier: { readonly column: 'tier' };
-                readonly version: { readonly column: 'version' };
               };
             };
           };

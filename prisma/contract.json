@@ -100,21 +100,7 @@
           },
           "Booking": {
             "fields": {
-              "buyerCountry": {
-                "nullable": false,
-                "type": {
-                  "codecId": "pg/text@1",
-                  "kind": "scalar"
-                }
-              },
-              "buyerName": {
-                "nullable": false,
-                "type": {
-                  "codecId": "pg/text@1",
-                  "kind": "scalar"
-                }
-              },
-              "buyerRegion": {
+              "buyerId": {
                 "nullable": false,
                 "type": {
                   "codecId": "pg/text@1",
@@ -228,14 +214,8 @@
             },
             "storage": {
               "fields": {
-                "buyerCountry": {
-                  "column": "buyer_country"
-                },
-                "buyerName": {
-                  "column": "buyer_name"
-                },
-                "buyerRegion": {
-                  "column": "buyer_region"
+                "buyerId": {
+                  "column": "buyer_id"
                 },
                 "cancelledAt": {
                   "column": "cancelled_at"
@@ -277,37 +257,6 @@
           },
           "Ticket": {
             "fields": {
-              "bookedAt": {
-                "nullable": true,
-                "type": {
-                  "codecId": "pg/timestamptz-date@1",
-                  "kind": "scalar",
-                  "typeParams": {
-                    "precision": 6
-                  }
-                }
-              },
-              "bookedByCountry": {
-                "nullable": true,
-                "type": {
-                  "codecId": "pg/text@1",
-                  "kind": "scalar"
-                }
-              },
-              "bookedByName": {
-                "nullable": true,
-                "type": {
-                  "codecId": "pg/text@1",
-                  "kind": "scalar"
-                }
-              },
-              "bookingId": {
-                "nullable": true,
-                "type": {
-                  "codecId": "pg/text@1",
-                  "kind": "scalar"
-                }
-              },
               "eventId": {
                 "nullable": false,
                 "type": {
@@ -322,7 +271,7 @@
                   "kind": "scalar"
                 }
               },
-              "priceUsd": {
+              "price": {
                 "nullable": false,
                 "type": {
                   "codecId": "pg/numeric-bignumber@1",
@@ -333,24 +282,10 @@
                   }
                 }
               },
-              "rowLabel": {
-                "nullable": false,
-                "type": {
-                  "codecId": "pg/text@1",
-                  "kind": "scalar"
-                }
-              },
               "seatNumber": {
                 "nullable": false,
                 "type": {
                   "codecId": "pg/int4@1",
-                  "kind": "scalar"
-                }
-              },
-              "section": {
-                "nullable": false,
-                "type": {
-                  "codecId": "pg/text@1",
                   "kind": "scalar"
                 }
               },
@@ -365,13 +300,6 @@
                 "nullable": false,
                 "type": {
                   "codecId": "pg/text@1",
-                  "kind": "scalar"
-                }
-              },
-              "version": {
-                "nullable": false,
-                "type": {
-                  "codecId": "pg/int4@1",
                   "kind": "scalar"
                 }
               }
@@ -396,44 +324,23 @@
             },
             "storage": {
               "fields": {
-                "bookedAt": {
-                  "column": "booked_at"
-                },
-                "bookedByCountry": {
-                  "column": "booked_by_country"
-                },
-                "bookedByName": {
-                  "column": "booked_by_name"
-                },
-                "bookingId": {
-                  "column": "booking_id"
-                },
                 "eventId": {
                   "column": "event_id"
                 },
                 "id": {
                   "column": "id"
                 },
-                "priceUsd": {
-                  "column": "price_usd"
-                },
-                "rowLabel": {
-                  "column": "row_label"
+                "price": {
+                  "column": "price"
                 },
                 "seatNumber": {
                   "column": "seat_number"
-                },
-                "section": {
-                  "column": "section"
                 },
                 "status": {
                   "column": "status"
                 },
                 "tier": {
                   "column": "tier"
-                },
-                "version": {
-                  "column": "version"
                 }
               },
               "namespaceId": "public",
@@ -535,17 +442,7 @@
             },
             "bookings": {
               "columns": {
-                "buyer_country": {
-                  "codecId": "pg/text@1",
-                  "dataType": "pg/text",
-                  "nullable": false
-                },
-                "buyer_name": {
-                  "codecId": "pg/text@1",
-                  "dataType": "pg/text",
-                  "nullable": false
-                },
-                "buyer_region": {
+                "buyer_id": {
                   "codecId": "pg/text@1",
                   "dataType": "pg/text",
                   "nullable": false
@@ -641,29 +538,6 @@
             },
             "tickets": {
               "columns": {
-                "booked_at": {
-                  "codecId": "pg/timestamptz-date@1",
-                  "dataType": "pg/timestamptz",
-                  "nullable": true,
-                  "typeParams": {
-                    "precision": 6
-                  }
-                },
-                "booked_by_country": {
-                  "codecId": "pg/text@1",
-                  "dataType": "pg/text",
-                  "nullable": true
-                },
-                "booked_by_name": {
-                  "codecId": "pg/text@1",
-                  "dataType": "pg/text",
-                  "nullable": true
-                },
-                "booking_id": {
-                  "codecId": "pg/text@1",
-                  "dataType": "pg/text",
-                  "nullable": true
-                },
                 "event_id": {
                   "codecId": "pg/text@1",
                   "dataType": "pg/text",
@@ -674,7 +548,7 @@
                   "dataType": "pg/text",
                   "nullable": false
                 },
-                "price_usd": {
+                "price": {
                   "codecId": "pg/numeric-bignumber@1",
                   "dataType": "pg/numeric",
                   "nullable": false,
@@ -683,19 +557,9 @@
                     "scale": 2
                   }
                 },
-                "row_label": {
-                  "codecId": "pg/text@1",
-                  "dataType": "pg/text",
-                  "nullable": false
-                },
                 "seat_number": {
                   "codecId": "pg/int4@1",
                   "dataType": "pg/int4",
-                  "nullable": false
-                },
-                "section": {
-                  "codecId": "pg/text@1",
-                  "dataType": "pg/text",
                   "nullable": false
                 },
                 "status": {
@@ -710,15 +574,6 @@
                 "tier": {
                   "codecId": "pg/text@1",
                   "dataType": "pg/text",
-                  "nullable": false
-                },
-                "version": {
-                  "codecId": "pg/int4@1",
-                  "dataType": "pg/int4",
-                  "default": {
-                    "kind": "literal",
-                    "value": 1
-                  },
                   "nullable": false
                 }
               },
@@ -747,7 +602,7 @@
         "kind": "postgres-schema"
       }
     },
-    "storageHash": "f03585a62f4df5c1c05122c5f90528f7ab0af6695db7dca5c69c200cec2facd1"
+    "storageHash": "a48cfc178c66e30466f1614571801fce6e4fb01048933b19d0c7f9941179376b"
   },
   "requiredCapabilities": [
     "conn.interactiveTransactions",

@@ -21,16 +21,9 @@ export function buildInitialTickets(): Ticket[] {
         id: `VIP-${row}${seatPadded}`,
         eventId: DEFAULT_EVENT.id,
         tier: 'VIP',
-        section: 'VIP Box',
-        rowLabel: `Box ${row}`,
         seatNumber: seat,
         priceUsd: 100,
-        status: 'available',
-        bookingId: null,
-        bookedByName: null,
-        bookedByCountry: null,
-        bookedAt: null,
-        version: 1,
+        status: 'available'
       });
     }
   }
@@ -43,16 +36,9 @@ export function buildInitialTickets(): Ticket[] {
         id: `FR-${row}${seatPadded}`,
         eventId: DEFAULT_EVENT.id,
         tier: 'FRONT_ROW',
-        section: 'Front Row',
-        rowLabel: `Row ${row}`,
         seatNumber: seat,
         priceUsd: 50,
         status: 'available',
-        bookingId: null,
-        bookedByName: null,
-        bookedByCountry: null,
-        bookedAt: null,
-        version: 1,
       });
     }
   }
@@ -64,16 +50,9 @@ export function buildInitialTickets(): Ticket[] {
       id: `GA-${passPadded}`,
       eventId: DEFAULT_EVENT.id,
       tier: 'GA',
-      section: 'General Admission',
-      rowLabel: 'Floor',
       seatNumber: pass,
       priceUsd: 10,
       status: 'available',
-      bookingId: null,
-      bookedByName: null,
-      bookedByCountry: null,
-      bookedAt: null,
-      version: 1,
     });
   }
 
