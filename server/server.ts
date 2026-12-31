@@ -1,6 +1,11 @@
 import express, { type Request, type Response } from "express";
 import { z } from "zod";
-import { createBooking, getBookings, getTickets } from "./service/db.service";
+import {
+  createBooking,
+  getBookings,
+  getTickets,
+  resetBookings,
+} from "./service/db.service";
 import { StoreError } from "./store/pgStore";
 
 const PORT = Number(process.env.PORT || 3001);
@@ -22,10 +27,13 @@ const CreateBookingSchema = z
   .refine(
     (val) =>
       (Array.isArray(val.ticketIds) && val.ticketIds.length > 0) || {
-        message:
-          "Provide specific ticketIds to book.",
+        message: "Provide specific ticketIds to book.",
       },
   );
+
+const ResetSchema = z.object({
+  confirm: z.literal(true),
+});
 
 async function startServer() {
   const server = express();
@@ -47,7 +55,7 @@ async function startServer() {
   server.get("/api/tickets", async (_req: Request, res: Response) => {
     try {
       const catalog = await getTickets();
-      res.json({ tickets: catalog.tickets});
+      res.json({ tickets: catalog.tickets });
     } catch (error) {
       console.error("GET /api/tickets failed:", error);
       res.status(500).json({ error: "Unable to load tickets." });
@@ -106,6 +114,30 @@ async function startServer() {
       res
         .status(500)
         .json({ error: "Unexpected booking error. Please try again." });
+    }
+  });
+
+  server.post("/api/reset-bookings", async (req: Request, res: Response) => {
+    const rawBody = req.body && typeof req.body === "object" ? req.body : {};
+    const parsed = ResetSchema.safeParse(rawBody);
+    if (!parsed.success) {
+      res
+        .status(400)
+        .json({ error: "Confirmation flag { confirm: true } is required." });
+      return;
+    }
+
+    try {
+      await resetBookings();
+      // broadcastInventoryChange('inventory_reset');
+      res.json({
+        ok: true,
+        service: "show-booking-api",
+        timestamp: new Date().toISOString(),
+      });
+    } catch (error) {
+      console.error("POST /api/reset failed:", error);
+      res.status(500).json({ error: "Unable to reset inventory." });
     }
   });
 

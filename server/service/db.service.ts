@@ -39,15 +39,36 @@ export const getTickets = async (): Promise<TicketResponse> => {
     throw new Error("DB connection failed");
   }
 
-  const rows = await db.orm.public.Ticket.orderBy((u) => u.id.asc())
-    .all();
+  const rows = await db.orm.public.Ticket.orderBy((u) => u.id.asc()).all();
   const allTickets = rows.map(mapTicket);
 
   return {
     event: DEFAULT_EVENT,
-    tickets: allTickets
+    tickets: allTickets,
   };
 };
+
+export async function resetBookings(): Promise<void> {
+  db.transaction(
+    async (tx) => {
+      // reset all booked tickets
+      await tx.orm.public.Ticket.where({ status: "booked" }).updateAll((n) => ({
+        status: "available",
+      }));
+
+      // delete all active bookings
+      await tx.orm.public.ActiveBookingTicket.where((u) =>
+        u.reservedAt.isNotNull(),
+      ).deleteAll();
+
+      // delete all bookings entry
+      await tx.orm.public.Booking.where((u) => u.id.isNotNull()).deleteAll();
+    },
+    {
+      isolationLevel: IsolationLevel.Serializable,
+    },
+  );
+}
 
 export async function getBookings(limit = 50): Promise<BookingRecord[]> {
   const safeLimit = Math.max(1, Math.min(limit, 200));
@@ -157,11 +178,10 @@ async function executeBookingTransaction(
       }
 
       // 2. Explicit seat selection in sorted ID order to prevent deadlocks.
-      const selectedRows: Scalars<Models.public_Ticket>[] = await tx.orm.public.Ticket.where((t) =>
-        t.id.in(requestedIds),
-      )
-        .orderBy((item) => item.id.asc())
-        .all();
+      const selectedRows: Scalars<Models.public_Ticket>[] =
+        await tx.orm.public.Ticket.where((t) => t.id.in(requestedIds))
+          .orderBy((item) => item.id.asc())
+          .all();
 
       // Verify that selected seats are valid
       const ticketIds = selectedRows.map((r) => r.id).sort();
@@ -188,7 +208,6 @@ async function executeBookingTransaction(
           unavailable,
         );
       }
-
 
       // 3. Create booking, enforce unique active ownership, and conditionally claim tickets.
       const bookingId = `BK-${crypto.randomBytes(4).toString("hex").toUpperCase()}`;
