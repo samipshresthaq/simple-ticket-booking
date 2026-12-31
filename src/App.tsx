@@ -1,12 +1,114 @@
-import './App.css'
+import { useCallback, useEffect, useState } from "react";
+import { SeatMapSection } from "./components/SeatMapView";
+import type { TicketResponse } from "../shared/types";
+import { fetchTicket } from "./lib/api";
+
+import { CheckoutBox } from "./components/CheckoutBox.tsx";
 
 function App() {
+  const [catalog, setCatalog] = useState<TicketResponse | null>(null);
+  const [selectedTicketIds, setSelectedTicketIds] = useState<string[]>([]);
+
+  const [checkoutOpen, setCheckoutOpen] = useState(false);
+
+  const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
+
+  const handleClearCart = () => {
+    setSelectedTicketIds([]);
+  };
+
+  const loadData = useCallback(async () => {
+    try {
+      const catData = await fetchTicket();
+      setCatalog(catData);
+      setLoadError(null);
+      // Drop any locally selected seats that were booked by someone else in the meantime.
+      setSelectedTicketIds((prev) => {
+        if (prev.length === 0) return prev;
+        const availableSet = new Set(
+          catData.tickets
+            .filter((t) => t.status === "available")
+            .map((t) => t.id),
+        );
+        return prev.filter((id) => availableSet.has(id));
+      });
+    } catch (err) {
+      setLoadError(
+        err instanceof Error
+          ? err.message
+          : "Unable to load concert inventory.",
+      );
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  const handleToggleSeat = (ticketId: string) => {
+    setSelectedTicketIds((prev) =>
+      prev.includes(ticketId)
+        ? prev.filter((id) => id !== ticketId)
+        : [...prev, ticketId],
+    );
+  };
+
+  const handleBookingConfirmed = () => {
+    loadData();
+  };
+
+  useEffect(() => {
+    loadData();
+  }, [loadData]);
 
   return (
     <>
-    Hello World
+      {loading && (
+        <div className="max-w-6xl mx-auto px-6 pb-8">
+          <div
+            role="alert"
+            className="p-4 mt-8 rounded-xl bg-blue-50 border border-blue-200 flex items-center justify-between gap-4 text-sm text-blue-800"
+          >
+            <span>Loading...</span>
+          </div>
+        </div>
+      )}
+      {loadError && (
+        <div className="max-w-6xl mx-auto px-6 pb-8">
+          <div
+            role="alert"
+            className="p-4 mt-8 rounded-xl bg-red-50 border border-red-200 flex items-center justify-between gap-4 text-sm text-red-800"
+          >
+            <span>{loadError}</span>
+            <button
+              type="button"
+              onClick={() => void loadData()}
+              className="px-3 py-1.5 text-xs font-medium bg-white border border-red-200 rounded-md hover:bg-red-100 cursor-pointer shrink-0"
+            >
+              Retry
+            </button>
+          </div>
+        </div>
+      )}
+      {catalog && (
+        <SeatMapSection
+          tickets={catalog.tickets}
+          selectedTicketIds={selectedTicketIds}
+          onToggleSeat={handleToggleSeat}
+          onClearSelection={() => setSelectedTicketIds([])}
+          onOpenCheckout={() => setCheckoutOpen(true)}
+        />
+      )}
+
+      <CheckoutBox
+        open={checkoutOpen}
+        onClose={() => setCheckoutOpen(false)}
+        tickets={catalog?.tickets ?? []}
+        selectedTicketIds={selectedTicketIds}
+        onClearCart={handleClearCart}
+        onBookingConfirmed={handleBookingConfirmed}
+      />
     </>
-  )
+  );
 }
 
-export default App
+export default App;
