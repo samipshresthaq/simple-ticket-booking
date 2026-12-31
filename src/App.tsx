@@ -1,13 +1,16 @@
 import { useCallback, useEffect, useState } from "react";
 import { SeatMapSection } from "./components/SeatMapView";
-import type { TicketResponse } from "../shared/types";
-import { fetchTicket, resetBookings } from "./lib/api";
+import type { BookingRecord, TicketResponse } from "../shared/types";
+import { fetchBookings, fetchTicket, resetBookings } from "./lib/api";
 
 import { CheckoutBox } from "./components/CheckoutBox.tsx";
+import { BookingsList } from "./components/BookingsList.tsx";
 
 function App() {
   const [catalog, setCatalog] = useState<TicketResponse | null>(null);
   const [selectedTicketIds, setSelectedTicketIds] = useState<string[]>([]);
+
+  const [bookings, setBookings] = useState<BookingRecord[]>([]);
 
   const [actionError, setActionError] = useState<string | null>(null);
   const [resetting, setResetting] = useState(false);
@@ -23,8 +26,12 @@ function App() {
 
   const loadData = useCallback(async () => {
     try {
-      const catData = await fetchTicket();
+      const [catData, bookingData] = await Promise.all([
+        fetchTicket(),
+        fetchBookings(50),
+      ]);
       setCatalog(catData);
+      setBookings(bookingData.bookings);
       setLoadError(null);
       // Drop any locally selected seats that were booked by someone else in the meantime.
       setSelectedTicketIds((prev) => {
@@ -124,6 +131,7 @@ function App() {
           </div>
         </div>
       )}
+
       {catalog && (
         <SeatMapSection
           tickets={catalog.tickets}
@@ -133,9 +141,10 @@ function App() {
           onToggleSeat={handleToggleSeat}
           onClearSelection={() => setSelectedTicketIds([])}
           onOpenCheckout={() => setCheckoutOpen(true)}
-          handleReset={handleReset}
         />
       )}
+
+      <BookingsList bookings={bookings} onResetInventory={handleReset} />
 
       <CheckoutBox
         open={checkoutOpen}

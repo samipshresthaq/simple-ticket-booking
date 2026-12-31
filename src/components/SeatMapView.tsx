@@ -1,5 +1,5 @@
 import { useMemo } from "react";
-import { Check, RotateCcw } from "lucide-react";
+import { Check } from "lucide-react";
 import { type Ticket } from "../../shared/types.ts";
 import { formatUsd } from "../utils/utils.ts";
 
@@ -11,7 +11,6 @@ interface SeatMapSectionProps {
   onToggleSeat: (ticketId: string) => void;
   onClearSelection: () => void;
   onOpenCheckout: () => void;
-  handleReset: () => void;
 }
 
 export function SeatMapSection({
@@ -21,8 +20,7 @@ export function SeatMapSection({
   actionError,
   onToggleSeat,
   onClearSelection,
-  onOpenCheckout,
-  handleReset,
+  onOpenCheckout
 }: SeatMapSectionProps) {
   const selectedSet = useMemo(
     () => new Set(selectedTicketIds),
@@ -144,26 +142,6 @@ export function SeatMapSection({
               </>
             )}
           </div>
-        </div>
-
-        <div className="mt-1 border-zinc-200 rounded-2xl pt-2">
-          <button
-            type="button"
-            onClick={handleReset}
-            disabled={resetting}
-            className="px-3.5 py-2 text-xs font-medium bg-white border border-zinc-300 text-zinc-800 rounded-lg hover:bg-zinc-50 inline-flex items-center gap-1.5 disabled:opacity-50 transition-colors cursor-pointer whitespace-nowrap"
-          >
-            <RotateCcw className="w-3.5 h-3.5" aria-hidden="true" />
-            {resetting ? "Resetting…" : "Reset All Seats"}
-          </button>
-          {actionError && (
-            <div
-              role="alert"
-              className="mt-4 p-3 rounded-lg bg-red-50 border border-red-200 text-xs text-red-800"
-            >
-              {actionError}
-            </div>
-          )}
         </div>
 
         <div className="mt-8 bg-white border border-zinc-200 rounded-2xl p-6 md:p-8">

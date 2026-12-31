@@ -37,6 +37,14 @@ export async function fetchTicket(): Promise<TicketResponse> {
   return parseJsonOrThrow<TicketResponse>(res);
 }
 
+export async function fetchBookings(limit = 50): Promise<{
+  bookings: BookingRecord[];
+  engine: 'postgres';
+}> {
+  const res = await fetch(`/api/bookings?limit=${encodeURIComponent(String(limit))}`);
+  return parseJsonOrThrow(res);
+}
+
 export async function createBooking(
   input: CreateBookingInput
 ): Promise<{ booking: BookingRecord; tickets: Ticket[]; replayed: boolean }> {

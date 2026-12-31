@@ -7,6 +7,7 @@ import {
 } from "../../shared/types.ts";
 import { ApiError, createBooking } from "../lib/api.ts";
 import { formatUsd } from "../utils/utils.ts";
+import { getUserId } from "../utils/user.ts";
 
 interface CheckoutDrawerProps {
   open: boolean;
@@ -84,6 +85,7 @@ export function CheckoutBox({
         ticketIds: selectedTicketIds,
         simulatePayment,
         idempotencyKey,
+        buyerId: getUserId() // User Id to fetch user bookings if needed
       };
 
       const result = await createBooking(payload);
