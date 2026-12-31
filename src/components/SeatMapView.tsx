@@ -97,7 +97,7 @@ export function SeatMapSection({
         <div className="flex flex-col md:flex-row md:items-end justify-between gap-6">
           <div>
             <h2 className="mt-1 text-3xl font-semibold tracking-tight text-zinc-900">
-              All Available Tickets &amp; Seat Map
+              Seat Map
             </h2>
           </div>
         </div>
@@ -151,8 +151,7 @@ export function SeatMapSection({
               Main Stage
             </div>
             <p className="mt-2 text-xs text-zinc-500">
-              All seats face the stage · Click any available seat to add it to
-              your order
+              Click any available seat to buy
             </p>
           </div>
 

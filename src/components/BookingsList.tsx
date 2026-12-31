@@ -32,13 +32,9 @@ export function BookingsList({
       <div className="max-w-6xl mx-auto px-6">
         <div className="flex flex-col md:flex-row md:items-end justify-between gap-4">
           <div>
-            <p className="text-xs font-medium text-zinc-500">Order Ledger</p>
             <h2 className="mt-1 text-3xl font-semibold tracking-tight text-zinc-900">
-              Recent Bookings
+              Booking List
             </h2>
-            <p className="mt-2 text-sm text-zinc-600">
-              Cancel any confirmed booking to release its seats immediately back into available inventory.
-            </p>
           </div>
           <div className="flex flex-wrap items-center gap-3">
             <button
