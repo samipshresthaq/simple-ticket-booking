@@ -1,114 +1,272 @@
-import { optionalFilters } from "@prisma/orm-family-sql/orm-client";
+import crypto from "node:crypto";
 import { db } from "../../prisma/db";
-import { CatalogResponse, TicketStatus, TicketTier, TierSummary } from "../../shared/types";
-import { mapTicket } from "../store/pgStore";
-import { DEFAULT_EVENT } from "../../prisma/utils";
-
-export const TIER_ORDER: TicketTier[] = ["VIP", "FRONT_ROW", "GA"];
-export const TIER_CONFIG: Record<
+import {
+  BookingRecord,
+  TicketResponse,
+  CreateBookingInput,
+  CreateBookingResult,
   TicketTier,
-  {
-    label: string;
-    shortLabel: string;
-    priceUsd: number;
-    description: string;
-    sectionHint: string;
-  }
-> = {
-  VIP: {
-    label: 'VIP Box',
-    shortLabel: 'VIP',
-    priceUsd: 100,
-    description: 'Elevated acoustic balcony suites with lounge access and priority doors.',
-    sectionHint: 'Balcony Suites A–B · 12 seats',
-  },
-  FRONT_ROW: {
-    label: 'Front Row',
-    shortLabel: 'Front Row',
-    priceUsd: 50,
-    description: 'Reserved orchestral floor seating directly facing the main stage.',
-    sectionHint: 'Orchestra Rows A–B · 20 seats',
-  },
-  GA: {
-    label: 'General Admission',
-    shortLabel: 'GA',
-    priceUsd: 10,
-    description: 'Standing access across the open architectural main hall floor.',
-    sectionHint: 'Main Hall Floor · 48 passes',
-  },
-};
+} from "../../shared/types";
+import { mapBooking, mapTicket, StoreError } from "../store/pgStore";
+import { DEFAULT_EVENT } from "../../prisma/utils";
+import { Models } from "../../prisma/contract";
+import { Scalars } from "@prisma/orm-framework/components/runtime";
+import { BigNumber } from "@prisma/orm-framework/type-implementations/big-number";
+import { IsolationLevel } from "@prisma/orm-postgres/runtime";
 
-interface TicketFilter {
-  tier?: TicketTier;
-  status?: TicketStatus;
+function isPrismaSqlState(error: unknown, sqlState: string): boolean {
+  if (typeof error !== "object" || error === null) return false;
+  const candidate = error as {
+    kind?: unknown;
+    sqlState?: unknown;
+    code?: unknown;
+    cause?: unknown;
+  };
+  if (candidate.kind === "sql_query" && candidate.sqlState === sqlState) {
+    return true;
+  }
+  if (candidate.sqlState === sqlState || candidate.code === sqlState) {
+    return true;
+  }
+  if (typeof candidate.cause === "object" && candidate.cause !== null) {
+    return isPrismaSqlState(candidate.cause, sqlState);
+  }
+  return false;
 }
 
-export const getCatalog = async (
-  filter: TicketFilter,
-): Promise<CatalogResponse> => {
+export const getTickets = async (): Promise<TicketResponse> => {
   if (!db) {
     throw new Error("DB connection failed");
   }
 
-  const filters: TicketFilter = {};
-
-  if (filter.tier) {
-    filters.tier = filter.tier;
-  }
-
-  const rows = await db.orm.public.Ticket.orderBy((u) => u.id.desc())
-    .with(optionalFilters({ tier: filter.tier, status: filter.status }))
+  const rows = await db.orm.public.Ticket.orderBy((u) => u.id.asc())
     .all();
   const allTickets = rows.map(mapTicket);
 
-  const tierMap = new Map<
-    TicketTier,
-    { total: number; available: number; booked: number }
-  >();
-  for (const tier of TIER_ORDER) {
-    tierMap.set(tier, { total: 0, available: 0, booked: 0 });
-  }
+  return {
+    event: DEFAULT_EVENT,
+    tickets: allTickets
+  };
+};
 
-  let bookedTickets = 0;
-  let totalRevenueUsd = 0;
+export async function getBookings(limit = 50): Promise<BookingRecord[]> {
+  const safeLimit = Math.max(1, Math.min(limit, 200));
+  const rows = await db.orm.public.Booking.orderBy((item) =>
+    item.createdAt.desc(),
+  )
+    .limit(safeLimit)
+    .all();
+  return rows.map(mapBooking);
+}
 
-  for (const ticket of allTickets) {
-    const bucket = tierMap.get(ticket.tier)!;
-    bucket.total += 1;
-    if (ticket.status === "booked") {
-      bucket.booked += 1;
-      bookedTickets += 1;
-      totalRevenueUsd += ticket.priceUsd;
-    } else {
-      bucket.available += 1;
+export async function createBooking(
+  input: CreateBookingInput,
+): Promise<CreateBookingResult> {
+  const idempotencyKey = input.idempotencyKey?.trim() || null;
+  const requestedIds = Array.from(
+    new Set(input.ticketIds.map((id) => id.trim()).filter(Boolean)),
+  ).sort();
+
+  // Retry transient PostgreSQL serialization failures (SQLSTATE 40001) up to 3 times.
+  // Explicit seat conflicts (409), missing seats (404), and payment declines (402) never retry.
+  const maxAttempts = 3;
+  for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+    try {
+      return await executeBookingTransaction(
+        input,
+        requestedIds,
+        idempotencyKey,
+      );
+    } catch (error) {
+      if (error instanceof StoreError) {
+        throw error;
+      }
+      if (isPrismaSqlState(error, "23505")) {
+        // If an identical idempotency key raced concurrently, return the committed receipt.
+        if (idempotencyKey) {
+          const existing = await db.orm.public.Booking.whereUnique({
+            idempotencyKey,
+          }).first();
+          if (existing) {
+            const booking = mapBooking(existing);
+            const ticketRows = await db.orm.public.Ticket.where((t) =>
+              t.id.in(booking.ticketIds),
+            )
+              .orderBy((item) => item.id.asc())
+              .all();
+            return {
+              booking,
+              tickets: ticketRows.map(mapTicket),
+              replayed: true,
+            };
+          }
+        }
+        throw new StoreError(
+          "Seat was already booked by a concurrent transaction.",
+          409,
+          "TICKET_CONFLICT",
+          requestedIds.length > 0 ? requestedIds : undefined,
+        );
+      }
+      if (isPrismaSqlState(error, "40001") && attempt < maxAttempts) {
+        continue;
+      }
+      if (isPrismaSqlState(error, "40001")) {
+        throw new StoreError(
+          "High booking contention on selected seats. Please try again.",
+          409,
+          "TICKET_CONFLICT",
+        );
+      }
+      throw error;
     }
   }
 
-  const tiers: TierSummary[] = TIER_ORDER.map((tier) => {
-    const cfg = TIER_CONFIG[tier];
-    const bucket = tierMap.get(tier)!;
-    return {
-      tier,
-      label: cfg.label,
-      shortLabel: cfg.shortLabel,
-      description: cfg.description,
-      priceUsd: cfg.priceUsd,
-      total: bucket.total,
-      available: bucket.available,
-      booked: bucket.booked,
-      sectionHint: cfg.sectionHint,
-    };
-  });
+  throw new StoreError(
+    "Unable to complete booking due to contention.",
+    409,
+    "TICKET_CONFLICT",
+  );
+}
 
-  return {
-    event: DEFAULT_EVENT,
-    tiers,
-    tickets: allTickets,
-    stats: {
-      totalTickets: allTickets.length,
-      availableTickets: allTickets.length - bookedTickets,
-      bookedTickets,
-      totalRevenueUsd,
+async function executeBookingTransaction(
+  input: CreateBookingInput,
+  requestedIds: string[],
+  idempotencyKey: string | null,
+): Promise<CreateBookingResult> {
+  return db.transaction(
+    async (tx) => {
+      // 1. Check idempotency key inside transaction.
+      if (idempotencyKey) {
+        const existing = await tx.orm.public.Booking.where({
+          idempotencyKey,
+        }).first();
+        if (existing) {
+          const booking = mapBooking(existing);
+          const ticketRows = await tx.orm.public.Ticket.where((t) =>
+            t.id.in(booking.ticketIds),
+          )
+            .orderBy((item) => item.id.asc())
+            .all();
+          return {
+            booking,
+            tickets: ticketRows.map(mapTicket),
+            replayed: true,
+          };
+        }
+      }
+
+      // 2. Explicit seat selection in sorted ID order to prevent deadlocks.
+      const selectedRows: Scalars<Models.public_Ticket>[] = await tx.orm.public.Ticket.where((t) =>
+        t.id.in(requestedIds),
+      )
+        .orderBy((item) => item.id.asc())
+        .all();
+
+      // Verify that selected seats are valid
+      const ticketIds = selectedRows.map((r) => r.id).sort();
+      const foundIds = new Set(ticketIds);
+      const missing = requestedIds.filter((id) => !foundIds.has(id));
+      if (missing.length > 0) {
+        throw new StoreError(
+          `Unknown ticket ID(s): ${missing.join(", ")}.`,
+          404,
+          "TICKET_NOT_FOUND",
+          missing,
+        );
+      }
+
+      // Verify that selected seats are availalble
+      const unavailable = selectedRows
+        .filter((r) => r.status !== "available")
+        .map((r) => r.id);
+      if (unavailable.length > 0) {
+        throw new StoreError(
+          `Seat(s) already booked by another guest: ${unavailable.join(", ")}.`,
+          409,
+          "TICKET_CONFLICT",
+          unavailable,
+        );
+      }
+
+
+      // 3. Create booking, enforce unique active ownership, and conditionally claim tickets.
+      const bookingId = `BK-${crypto.randomBytes(4).toString("hex").toUpperCase()}`;
+      const tierCounts: Record<TicketTier, number> = {
+        VIP: 0,
+        FRONT_ROW: 0,
+        GA: 0,
+      };
+      let totalUsd = 0;
+
+      for (const row of selectedRows) {
+        tierCounts[row.tier as TicketTier] += 1;
+        totalUsd += Number(row.price);
+      }
+
+      const createdBooking = await tx.orm.public.Booking.create({
+        id: bookingId,
+        eventId: DEFAULT_EVENT.id,
+        buyerId: "random",
+        ticketIds,
+        tierCounts,
+        totalUsd: BigNumber(totalUsd),
+        currency: "USD",
+        paymentStatus:
+          input.simulatePayment === "failure" ? "failed" : "succeeded",
+        status: input.simulatePayment === "failure" ? "cancelled" : "confirmed",
+        idempotencyKey,
+      });
+
+      // 4. Simulated payment decline throws to roll back the entire transaction.
+      if (input.simulatePayment === "failure") {
+        throw new StoreError(
+          "Simulated payment declined. Transaction rolled back — no tickets were reserved.",
+          402,
+          "PAYMENT_FAILED",
+          ticketIds,
+        );
+      }
+
+      await tx.orm.public.ActiveBookingTicket.createAll(
+        ticketIds.map((ticketId) => ({
+          ticketId,
+          bookingId,
+        })),
+      );
+
+      // Update tickets status to booked
+      const claimed = await tx.orm.public.Ticket.where((t) =>
+        t.id.in(ticketIds),
+      )
+        .where({ status: "available" })
+        .updateAll((n) => ({
+          status: "booked",
+        }));
+
+      if (claimed.length !== ticketIds.length) {
+        throw new StoreError(
+          "One or more tickets changed state during checkout.",
+          409,
+          "TICKET_CONFLICT",
+          ticketIds,
+        );
+      }
+
+      const updatedRows = await tx.orm.public.Ticket.where((n) =>
+        n.id.in(ticketIds),
+      )
+        .orderBy((n) => n.id.asc())
+        .all();
+
+      return {
+        booking: mapBooking(createdBooking),
+        tickets: updatedRows.map(mapTicket),
+        replayed: false,
+      };
     },
-  };
-};
+    {
+      isolationLevel: IsolationLevel.Serializable,
+    },
+  );
+}
