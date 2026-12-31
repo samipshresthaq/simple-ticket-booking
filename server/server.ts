@@ -6,7 +6,7 @@ import {
   getTickets,
   resetBookings,
 } from "./service/db.service";
-import { StoreError } from "./store/pgStore";
+import { StoreError } from "./store/utils";
 
 const PORT = Number(process.env.PORT || 3001);
 
@@ -21,6 +21,7 @@ const CreateBookingSchema = z
           .max(24),
       )
       .max(20),
+    buyerId: z.string().default("random-buyer"),
     simulatePayment: z.enum(["success", "failure"]).default("success"),
     idempotencyKey: z.string().trim().min(4).max(120).optional(),
   })

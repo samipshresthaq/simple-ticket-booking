@@ -7,7 +7,7 @@ import {
   CreateBookingResult,
   TicketTier,
 } from "../../shared/types";
-import { mapBooking, mapTicket, StoreError } from "../store/pgStore";
+import { mapBooking, mapTicket, StoreError } from "../store/utils";
 import { DEFAULT_EVENT } from "../../prisma/utils";
 import { Models } from "../../prisma/contract";
 import { Scalars } from "@prisma/orm-framework/components/runtime";
@@ -226,7 +226,7 @@ async function executeBookingTransaction(
       const createdBooking = await tx.orm.public.Booking.create({
         id: bookingId,
         eventId: DEFAULT_EVENT.id,
-        buyerId: "random",
+        buyerId: input.buyerId,
         ticketIds,
         tierCounts,
         totalUsd: BigNumber(totalUsd),
@@ -238,6 +238,8 @@ async function executeBookingTransaction(
       });
 
       // 4. Simulated payment decline throws to roll back the entire transaction.
+      // Normally payment will be validated before adding the booking to table
+      // But for demo, if the payment fails, the transaction is rolled back
       if (input.simulatePayment === "failure") {
         throw new StoreError(
           "Simulated payment declined. Transaction rolled back — no tickets were reserved.",

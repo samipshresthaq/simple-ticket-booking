@@ -25,6 +25,7 @@ export interface TicketResponse {
 
 export interface CreateBookingInput {
   ticketIds: string[];
+  buyerId: string;
   simulatePayment: PaymentSimulation;
   idempotencyKey?: string;
 }
