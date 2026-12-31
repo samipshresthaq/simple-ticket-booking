@@ -52,6 +52,47 @@ async function startServer() {
     next();
   });
 
+  // Simple SSE subscribers so open browser tabs receive live availability updates.
+  const sseClients = new Set<Response>();
+  function broadcastInventoryChange(reason: string) {
+    const payload = JSON.stringify({
+      type: "inventory_updated",
+      reason,
+      timestamp: new Date().toISOString(),
+    });
+    for (const client of sseClients) {
+      try {
+        client.write(`data: ${payload}\n\n`);
+      } catch {
+        sseClients.delete(client);
+      }
+    }
+  }
+
+    server.get('/api/stream', (req: Request, res: Response) => {
+    res.setHeader('Content-Type', 'text/event-stream');
+    res.setHeader('Cache-Control', 'no-cache');
+    res.setHeader('Connection', 'keep-alive');
+    res.flushHeaders?.();
+    res.write(`data: ${JSON.stringify({ type: 'connected' })}\n\n`);
+    sseClients.add(res);
+
+    const keepAlive = setInterval(() => {
+      try {
+        res.write(': keepalive\n\n');
+      } catch {
+        clearInterval(keepAlive);
+        sseClients.delete(res);
+      }
+    }, 25000);
+
+    req.on('close', () => {
+      clearInterval(keepAlive);
+      sseClients.delete(res);
+    });
+  });
+
+  // Get tickets
   server.get("/api/tickets", async (_req: Request, res: Response) => {
     try {
       const catalog = await getTickets();
@@ -99,7 +140,7 @@ async function startServer() {
 
     try {
       const result = await createBooking(parsed.data);
-      // broadcastInventoryChange("booking_confirmed");
+      broadcastInventoryChange("booking_confirmed");
       res.status(result.replayed ? 200 : 201).json(result);
     } catch (error) {
       if (error instanceof StoreError) {
@@ -129,7 +170,7 @@ async function startServer() {
 
     try {
       await resetBookings();
-      // broadcastInventoryChange('inventory_reset');
+      broadcastInventoryChange('inventory_reset');
       res.json({
         ok: true,
         service: "show-booking-api",
