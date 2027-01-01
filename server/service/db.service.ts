@@ -6,6 +6,8 @@ import {
   CreateBookingInput,
   CreateBookingResult,
   TicketTier,
+  PaymentSimulation,
+  ProcessPaymentResult,
 } from "../../shared/types";
 import { mapBooking, mapTicket, StoreError } from "../store/utils";
 import { DEFAULT_EVENT } from "../../prisma/utils";
@@ -13,6 +15,7 @@ import { Models } from "../../prisma/contract";
 import { Scalars } from "@prisma/orm-framework/components/runtime";
 import { BigNumber } from "@prisma/orm-framework/type-implementations/big-number";
 import { IsolationLevel } from "@prisma/orm-postgres/runtime";
+import { and, not, or } from "@prisma/orm-family-sql/orm-client";
 
 function isPrismaSqlState(error: unknown, sqlState: string): boolean {
   if (typeof error !== "object" || error === null) return false;
@@ -38,9 +41,10 @@ export const getTickets = async (): Promise<TicketResponse> => {
   if (!db) {
     throw new Error("DB connection failed");
   }
+  const now = new Date();
 
   const rows = await db.orm.public.Ticket.orderBy((u) => u.id.asc()).all();
-  const allTickets = rows.map(mapTicket);
+  const allTickets = rows.map((row) => mapTicket(row, now));
 
   return {
     event: DEFAULT_EVENT,
@@ -52,9 +56,12 @@ export async function resetBookings(): Promise<void> {
   db.transaction(
     async (tx) => {
       // reset all booked tickets
-      await tx.orm.public.Ticket.where({ status: "booked" }).updateAll((n) => ({
+      await tx.orm.public.Ticket.where((t) =>
+        not(t.status.eq("available")),
+      ).updateAll({
         status: "available",
-      }));
+        validUntil: null,
+      });
 
       // delete all active bookings
       await tx.orm.public.ActiveBookingTicket.where((u) =>
@@ -117,7 +124,7 @@ export async function createBooking(
               .all();
             return {
               booking,
-              tickets: ticketRows.map(mapTicket),
+              tickets: ticketRows.map((t) => mapTicket(t)),
               replayed: true,
             };
           }
@@ -171,17 +178,67 @@ async function executeBookingTransaction(
             .all();
           return {
             booking,
-            tickets: ticketRows.map(mapTicket),
+            tickets: ticketRows.map((row) => mapTicket(row)),
             replayed: true,
           };
         }
       }
+      const dbNow = tx.raw.sql`now()`.returns('pg/timestamptz-date@1');
+      const serverNow = new Date();
 
-      // 2. Explicit seat selection in sorted ID order to prevent deadlocks.
       const selectedRows: Scalars<Models.public_Ticket>[] =
         await tx.orm.public.Ticket.where((t) => t.id.in(requestedIds))
           .orderBy((item) => item.id.asc())
           .all();
+
+      //       UPDATE seats
+      // SET holder = 7, held_until = now() + interval '10 minutes'
+      // WHERE id = 12
+      //   AND (holder IS NULL OR held_until < now());
+
+      const plan = db.sql.public.tickets
+        .select("id")
+        .where((t, fns) =>
+          fns.and(
+            fns.in(t.id, requestedIds),
+            fns.or(
+              fns.eq(t.status, "available"),
+              fns.and(fns.eq(t.status, "reserved"), fns.lt(t.valid_until, dbNow)),
+            ),
+          ),
+        )
+        .build();
+
+      const { sql, params } = tx.toSql(plan);
+      console.log("SQL:", sql);
+      console.log("Params:", params);
+
+      // 2. Update tickets status to lock them
+      const claimed = await tx.orm.public.Ticket.where((t) =>
+        t.id.in(requestedIds),
+      )
+        .where((t) =>
+          or(
+            t.status.eq("available"),
+            and(t.status.eq("reserved")),
+            t.validUntil.lt(dbNow),
+          ),
+        )
+        .updateAll({
+          status: "reserved",
+          validUntil: new Date(Date.now() + 2 * 60 * 1000), // 2 minutes from now
+        });
+
+      if (claimed.length !== requestedIds.length) {
+        throw new StoreError(
+          "One or more tickets changed state during checkout.",
+          409,
+          "TICKET_CONFLICT",
+          requestedIds,
+        );
+      }
+
+      // 3. Explicit seat selection in sorted ID order to prevent deadlocks.
 
       // Verify that selected seats are valid
       const ticketIds = selectedRows.map((r) => r.id).sort();
@@ -198,7 +255,11 @@ async function executeBookingTransaction(
 
       // Verify that selected seats are availalble
       const unavailable = selectedRows
-        .filter((r) => r.status !== "available")
+        .filter(
+          (r) =>
+            r.status === "booked" ||
+            (r.status === "reserved" && r.validUntil && r.validUntil > serverNow),
+        )
         .map((r) => r.id);
       if (unavailable.length > 0) {
         throw new StoreError(
@@ -209,7 +270,7 @@ async function executeBookingTransaction(
         );
       }
 
-      // 3. Create booking, enforce unique active ownership, and conditionally claim tickets.
+      // 4. Create booking, enforce unique active ownership, and conditionally claim tickets.
       const bookingId = `BK-${crypto.randomBytes(4).toString("hex").toUpperCase()}`;
       const tierCounts: Record<TicketTier, number> = {
         VIP: 0,
@@ -231,48 +292,29 @@ async function executeBookingTransaction(
         tierCounts,
         totalUsd: BigNumber(totalUsd),
         currency: "USD",
-        paymentStatus:
-          input.simulatePayment === "failure" ? "failed" : "succeeded",
-        status: input.simulatePayment === "failure" ? "cancelled" : "confirmed",
+        paymentStatus: "pending",
+        status: "inProgress",
         idempotencyKey,
       });
 
-      // 4. Simulated payment decline throws to roll back the entire transaction.
+      //  Simulated payment decline throws to roll back the entire transaction.
       // Normally payment will be validated before adding the booking to table
       // But for demo, if the payment fails, the transaction is rolled back
-      if (input.simulatePayment === "failure") {
-        throw new StoreError(
-          "Simulated payment declined. Transaction rolled back — no tickets were reserved.",
-          402,
-          "PAYMENT_FAILED",
-          ticketIds,
-        );
-      }
+      // if (input.simulatePayment === "failure") {
+      //   throw new StoreError(
+      //     "Simulated payment declined. Transaction rolled back — no tickets were reserved.",
+      //     402,
+      //     "PAYMENT_FAILED",
+      //     ticketIds,
+      //   );
+      // }
 
-      await tx.orm.public.ActiveBookingTicket.createAll(
-        ticketIds.map((ticketId) => ({
-          ticketId,
-          bookingId,
-        })),
-      );
-
-      // Update tickets status to booked
-      const claimed = await tx.orm.public.Ticket.where((t) =>
-        t.id.in(ticketIds),
-      )
-        .where({ status: "available" })
-        .updateAll((n) => ({
-          status: "booked",
-        }));
-
-      if (claimed.length !== ticketIds.length) {
-        throw new StoreError(
-          "One or more tickets changed state during checkout.",
-          409,
-          "TICKET_CONFLICT",
-          ticketIds,
-        );
-      }
+      // await tx.orm.public.ActiveBookingTicket.createAll(
+      //   ticketIds.map((ticketId) => ({
+      //     ticketId,
+      //     bookingId,
+      //   })),
+      // );
 
       const updatedRows = await tx.orm.public.Ticket.where((n) =>
         n.id.in(ticketIds),
@@ -282,7 +324,7 @@ async function executeBookingTransaction(
 
       return {
         booking: mapBooking(createdBooking),
-        tickets: updatedRows.map(mapTicket),
+        tickets: updatedRows.map((row) => mapTicket(row)),
         replayed: false,
       };
     },
@@ -291,3 +333,4 @@ async function executeBookingTransaction(
     },
   );
 }
+
