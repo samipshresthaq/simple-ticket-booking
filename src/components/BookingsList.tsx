@@ -1,7 +1,7 @@
-import { useState } from 'react';
-import { RotateCcw } from 'lucide-react';
-import { type BookingRecord } from '../../shared/types.ts';
-import { formatUsd } from '../utils/utils.ts';
+import { useState } from "react";
+import { RotateCcw } from "lucide-react";
+import { type BookingRecord } from "../../shared/types.ts";
+import { formatUsd } from "../utils/utils.ts";
 
 interface BookingsViewProps {
   bookings: BookingRecord[];
@@ -21,14 +21,19 @@ export function BookingsList({
     try {
       await onResetInventory();
     } catch (err) {
-      setActionError(err instanceof Error ? err.message : 'Unable to reset inventory.');
+      setActionError(
+        err instanceof Error ? err.message : "Unable to reset inventory.",
+      );
     } finally {
       setResetting(false);
     }
   };
 
   return (
-    <section id="bookings" className="scroll-mt-20 py-16 border-t border-zinc-200">
+    <section
+      id="bookings"
+      className="scroll-mt-20 py-16 border-t border-zinc-200"
+    >
       <div className="max-w-6xl mx-auto px-6">
         <div className="flex flex-col md:flex-row md:items-end justify-between gap-4">
           <div>
@@ -44,13 +49,16 @@ export function BookingsList({
               className="px-3.5 py-2 text-xs font-medium bg-white border border-zinc-300 text-zinc-800 rounded-lg hover:bg-zinc-50 inline-flex items-center gap-1.5 disabled:opacity-50 transition-colors cursor-pointer whitespace-nowrap"
             >
               <RotateCcw className="w-3.5 h-3.5" aria-hidden="true" />
-              {resetting ? 'Resetting…' : 'Reset Bookings'}
+              {resetting ? "Resetting…" : "Reset Bookings"}
             </button>
           </div>
         </div>
 
         {actionError && (
-          <div role="alert" className="mt-4 p-3 rounded-lg bg-red-50 border border-red-200 text-xs text-red-800">
+          <div
+            role="alert"
+            className="mt-4 p-3 rounded-lg bg-red-50 border border-red-200 text-xs text-red-800"
+          >
             {actionError}
           </div>
         )}
@@ -70,21 +78,30 @@ export function BookingsList({
               <tbody className="divide-y divide-zinc-100 text-sm">
                 {bookings.length === 0 ? (
                   <tr>
-                    <td colSpan={6} className="py-12 text-center text-sm text-zinc-500">
-                      No bookings yet. Reserve a seat above or run the concurrency test below.
+                    <td
+                      colSpan={6}
+                      className="py-12 text-center text-sm text-zinc-500"
+                    >
+                      No bookings yet. Reserve a seat above or run the
+                      concurrency test below.
                     </td>
                   </tr>
                 ) : (
                   bookings.map((booking) => (
-                    <tr key={booking.id} className="hover:bg-zinc-50 transition-colors">
+                    <tr
+                      key={booking.id}
+                      className="hover:bg-zinc-50 transition-colors"
+                    >
                       <td className="py-3 px-4 font-mono text-xs font-medium text-zinc-900 whitespace-nowrap">
                         {booking.id}
                       </td>
                       <td className="py-3 px-4 whitespace-nowrap">
-                        <div className="text-sm text-zinc-900">{booking.buyerId}</div>
+                        <div className="text-sm text-zinc-900">
+                          {booking.buyerId}
+                        </div>
                       </td>
                       <td className="py-3 px-4 font-mono text-xs text-zinc-700 max-w-[240px] truncate">
-                        {booking.ticketIds.join(', ')}
+                        {booking.ticketIds.join(", ")}
                       </td>
                       <td className="py-3 px-4 text-right font-mono font-tabular text-zinc-900 whitespace-nowrap">
                         {formatUsd(booking.totalUsd)}
@@ -92,13 +109,17 @@ export function BookingsList({
                       <td className="py-3 px-4 whitespace-nowrap">
                         <span
                           className={`text-xs font-medium ${
-                            booking.status === 'confirmed' ? 'text-emerald-700' : 'text-zinc-500'
+                            booking.status === "confirmed"
+                              ? "text-emerald-700"
+                              : "text-zinc-500"
                           }`}
                         >
-                          {booking.status === 'confirmed' ? 'Confirmed' : 'Cancelled'}
+                          {booking.status === "confirmed"
+                            ? "Confirmed"
+                            : booking.status === "inProgress"
+                              ? "Payment Pending"
+                              : "Cancelled"}
                         </span>
-                      </td>
-                      <td className="py-3 px-4 text-right whitespace-nowrap">
                       </td>
                     </tr>
                   ))

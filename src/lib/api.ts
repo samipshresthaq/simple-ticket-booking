@@ -1,4 +1,4 @@
-import type { TicketResponse, BookingRecord, Ticket, CreateBookingInput } from "../../shared/types";
+import type { TicketResponse, BookingRecord, Ticket, CreateBookingInput, PaymentSimulation, ProcessPaymentResult } from "../../shared/types";
 
 export class ApiError extends Error {
   public readonly code?: string;
@@ -56,6 +56,28 @@ export async function createBooking(
     method: 'POST',
     headers,
     body: JSON.stringify(input),
+  });
+  return parseJsonOrThrow(res);
+}
+
+export async function payBooking(
+  bookingId: string,
+  simulatePayment: PaymentSimulation
+): Promise<ProcessPaymentResult> {
+  const res = await fetch(`/api/bookings/${encodeURIComponent(bookingId)}/pay`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ simulatePayment }),
+  });
+  return parseJsonOrThrow<ProcessPaymentResult>(res);
+}
+
+export async function cancelBooking(bookingId: string): Promise<{
+  booking: BookingRecord;
+  releasedTicketIds: string[];
+}> {
+  const res = await fetch(`/api/bookings/${encodeURIComponent(bookingId)}/cancel`, {
+    method: 'POST',
   });
   return parseJsonOrThrow(res);
 }

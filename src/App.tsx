@@ -5,10 +5,13 @@ import { fetchBookings, fetchTicket, resetBookings } from "./lib/api";
 
 import { CheckoutBox } from "./components/CheckoutBox.tsx";
 import { BookingsList } from "./components/BookingsList.tsx";
+import { PaymentModal } from "./components/PaymentModal.tsx";
 
 function App() {
   const [catalog, setCatalog] = useState<TicketResponse | null>(null);
   const [selectedTicketIds, setSelectedTicketIds] = useState<string[]>([]);
+  const [activePaymentBooking, setActivePaymentBooking] =
+    useState<BookingRecord | null>(null);
 
   const [bookings, setBookings] = useState<BookingRecord[]>([]);
 
@@ -62,7 +65,12 @@ function App() {
     );
   };
 
-  const handleBookingConfirmed = () => {
+  const handleBookingConfirmed = (booking: BookingRecord) => {
+    setActivePaymentBooking(booking);
+    loadData();
+  };
+
+  const handlePaymentUpdated = () => {
     loadData();
   };
 
@@ -153,6 +161,12 @@ function App() {
         selectedTicketIds={selectedTicketIds}
         onClearCart={handleClearCart}
         onBookingConfirmed={handleBookingConfirmed}
+      />
+
+      <PaymentModal
+        booking={activePaymentBooking}
+        onClose={() => setActivePaymentBooking(null)}
+        onUpdated={handlePaymentUpdated}
       />
     </>
   );
