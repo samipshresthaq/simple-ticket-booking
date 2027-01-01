@@ -1,6 +1,10 @@
 export type TicketTier = "VIP" | "FRONT_ROW" | "GA";
 
-export type TicketStatus = "available" | "booked";
+export type TicketStatus = "available" | "reserved" | "booked";
+
+export type PaymentStatus = "succeeded" | "pending" | "failed";
+
+export type BookingStatus = "confirmed" | "inProgress" | "cancelled";
 
 export type PaymentSimulation = "success" | "failure";
 
@@ -26,7 +30,6 @@ export interface TicketResponse {
 export interface CreateBookingInput {
   ticketIds: string[];
   buyerId: string;
-  simulatePayment: PaymentSimulation;
   idempotencyKey?: string;
 }
 
@@ -43,9 +46,17 @@ export interface BookingRecord {
   ticketIds: string[];
   totalUsd: number;
   currency: "USD";
-  paymentStatus: "succeeded" | "failed";
-  status: "confirmed" | "cancelled";
+  paymentStatus: PaymentStatus;
+  status: BookingStatus;
   idempotencyKey: string | null;
   createdAt: string;
   cancelledAt: string | null;
+}
+
+export interface ProcessPaymentResult {
+  booking: BookingRecord;
+  paid: boolean;
+  expired: boolean;
+  alreadyConfirmed?: boolean;
+  releasedTicketIds: string[];
 }

@@ -17,6 +17,8 @@ import { BigNumber } from "@prisma/orm-framework/type-implementations/big-number
 import { IsolationLevel } from "@prisma/orm-postgres/runtime";
 import { and, not, or } from "@prisma/orm-family-sql/orm-client";
 
+const VALID_UNITL = 2 * 60 * 1000; // 2 minutes validity
+
 function isPrismaSqlState(error: unknown, sqlState: string): boolean {
   if (typeof error !== "object" || error === null) return false;
   const candidate = error as {
@@ -64,9 +66,9 @@ export async function resetBookings(): Promise<void> {
       });
 
       // delete all active bookings
-      await tx.orm.public.ActiveBookingTicket.where((u) =>
-        u.reservedAt.isNotNull(),
-      ).deleteAll();
+      // await tx.orm.public.ActiveBookingTicket.where((u) =>
+      //   u.reservedAt.isNotNull(),
+      // ).deleteAll();
 
       // delete all bookings entry
       await tx.orm.public.Booking.where((u) => u.id.isNotNull()).deleteAll();
@@ -183,7 +185,7 @@ async function executeBookingTransaction(
           };
         }
       }
-      const dbNow = tx.raw.sql`now()`.returns('pg/timestamptz-date@1');
+      const dbNow = tx.raw.sql`now()`.returns("pg/timestamptz-date@1");
       const serverNow = new Date();
 
       const selectedRows: Scalars<Models.public_Ticket>[] =
@@ -191,27 +193,26 @@ async function executeBookingTransaction(
           .orderBy((item) => item.id.asc())
           .all();
 
-      //       UPDATE seats
-      // SET holder = 7, held_until = now() + interval '10 minutes'
-      // WHERE id = 12
-      //   AND (holder IS NULL OR held_until < now());
+      // For debugging update query
+      // const plan = db.sql.public.tickets
+      //   .select("id")
+      //   .where((t, fns) =>
+      //     fns.and(
+      //       fns.in(t.id, requestedIds),
+      //       fns.or(
+      //         fns.eq(t.status, "available"),
+      //         fns.and(
+      //           fns.eq(t.status, "reserved"),
+      //           fns.lt(t.valid_until, dbNow),
+      //         ),
+      //       ),
+      //     ),
+      //   )
+      //   .build();
 
-      const plan = db.sql.public.tickets
-        .select("id")
-        .where((t, fns) =>
-          fns.and(
-            fns.in(t.id, requestedIds),
-            fns.or(
-              fns.eq(t.status, "available"),
-              fns.and(fns.eq(t.status, "reserved"), fns.lt(t.valid_until, dbNow)),
-            ),
-          ),
-        )
-        .build();
-
-      const { sql, params } = tx.toSql(plan);
-      console.log("SQL:", sql);
-      console.log("Params:", params);
+      // const { sql, params } = tx.toSql(plan);
+      // console.log("SQL:", sql);
+      // console.log("Params:", params);
 
       // 2. Update tickets status to lock them
       const claimed = await tx.orm.public.Ticket.where((t) =>
@@ -226,7 +227,7 @@ async function executeBookingTransaction(
         )
         .updateAll({
           status: "reserved",
-          validUntil: new Date(Date.now() + 2 * 60 * 1000), // 2 minutes from now
+          validUntil: new Date(Date.now() + VALID_UNITL),
         });
 
       if (claimed.length !== requestedIds.length) {
@@ -258,7 +259,9 @@ async function executeBookingTransaction(
         .filter(
           (r) =>
             r.status === "booked" ||
-            (r.status === "reserved" && r.validUntil && r.validUntil > serverNow),
+            (r.status === "reserved" &&
+              r.validUntil &&
+              r.validUntil > serverNow),
         )
         .map((r) => r.id);
       if (unavailable.length > 0) {
@@ -297,18 +300,7 @@ async function executeBookingTransaction(
         idempotencyKey,
       });
 
-      //  Simulated payment decline throws to roll back the entire transaction.
-      // Normally payment will be validated before adding the booking to table
-      // But for demo, if the payment fails, the transaction is rolled back
-      // if (input.simulatePayment === "failure") {
-      //   throw new StoreError(
-      //     "Simulated payment declined. Transaction rolled back — no tickets were reserved.",
-      //     402,
-      //     "PAYMENT_FAILED",
-      //     ticketIds,
-      //   );
-      // }
-
+      // If user does not pay and is stale, this will prevent user from buying the ticket
       // await tx.orm.public.ActiveBookingTicket.createAll(
       //   ticketIds.map((ticketId) => ({
       //     ticketId,
@@ -334,3 +326,248 @@ async function executeBookingTransaction(
   );
 }
 
+export async function payBooking(
+  bookingId: string,
+  simulatePayment: PaymentSimulation,
+): Promise<ProcessPaymentResult> {
+  const maxAttempts = 3;
+  for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+    try {
+      return await db.transaction(
+        async (tx) => {
+          const now = new Date();
+
+          // Verify the booking exists for payment
+          const existing = await tx.orm.public.Booking.where({
+            id: bookingId,
+          }).first();
+          if (!existing) {
+            throw new StoreError(
+              `Booking ${bookingId} was not found.`,
+              404,
+              "BOOKING_NOT_FOUND",
+            );
+          }
+
+          // If payment is already confirmed return the object
+          if (existing.status === "confirmed") {
+            return {
+              booking: mapBooking(existing),
+              paid: true,
+              expired: false,
+              alreadyConfirmed: true,
+              releasedTicketIds: [],
+            };
+          }
+
+          // If payment is already cancelled return error
+          if (existing.status === "cancelled") {
+            throw new StoreError(
+              "This hold was already cancelled and its seats were released.",
+              409,
+              "HOLD_CANCELLED",
+            );
+          }
+
+          const ticketIds = Array.isArray(existing.ticketIds)
+            ? [...(existing.ticketIds as string[])].sort()
+            : [];
+
+          const getTicketExpiry = await tx.orm.public.Ticket.select(
+            "validUntil",
+          )
+            .where({ id: ticketIds[0] })
+            .first();
+
+          // Check if ticket payment window has expired and response accordingly
+          if (
+            getTicketExpiry?.validUntil &&
+            getTicketExpiry.validUntil.getTime() <= now.getTime()
+          ) {
+            if (existing.status === "inProgress") {
+              // await tx.orm.public.ActiveBookingTicket.where({
+              //   bookingId,
+              // }).deleteAndCount();
+              if (ticketIds.length > 0) {
+                await tx.orm.public.Ticket.where((t) =>
+                  and(t.id.in(ticketIds)),
+                ).updateAndCount({
+                  status: "available",
+                  validUntil: null,
+                });
+              }
+              const expiredBooking = await tx.orm.public.Booking.where({
+                id: bookingId,
+              }).updateFirst({
+                status: "cancelled",
+                paymentStatus: "failed",
+                cancelledAt: now,
+              });
+              return {
+                booking: mapBooking(expiredBooking ?? existing),
+                paid: false,
+                expired: true,
+                releasedTicketIds: ticketIds,
+              };
+            }
+            return {
+              booking: mapBooking(existing),
+              paid: false,
+              expired: true,
+              releasedTicketIds: [],
+            };
+          }
+
+          // Payment failure simulation that releases the pending tickets
+          if (simulatePayment === "failure") {
+            // await tx.orm.public.ActiveBookingTicket.where({
+            //   bookingId,
+            // }).deleteAndCount();
+            if (ticketIds.length > 0) {
+              await tx.orm.public.Ticket.where((t) =>
+                and(t.id.in(ticketIds)),
+              ).updateAndCount({
+                status: "available",
+                validUntil: null,
+              });
+            }
+            const failedBooking = await tx.orm.public.Booking.where({
+              id: bookingId,
+            }).updateFirst({
+              status: "cancelled",
+              paymentStatus: "failed",
+              cancelledAt: now,
+            });
+            return {
+              booking: mapBooking(failedBooking ?? existing),
+              paid: false,
+              expired: false,
+              releasedTicketIds: ticketIds,
+            };
+          }
+
+          // Payment succeeded: promote pending hold to confirmed booking.
+          const promotedCount =
+            ticketIds.length > 0
+              ? await tx.orm.public.Ticket.where((t) =>
+                  and(t.id.in(ticketIds), t.status.eq("reserved")),
+                ).updateAndCount({
+                  status: "booked",
+                  validUntil: null,
+                })
+              : 0;
+
+          if (promotedCount !== ticketIds.length) {
+            throw new StoreError(
+              "Held seats are no longer available for confirmation.",
+              409,
+              "TICKET_CONFLICT",
+              ticketIds,
+            );
+          }
+
+          const confirmedBooking = await tx.orm.public.Booking.where({
+            id: bookingId,
+          }).updateFirst({
+            status: "confirmed",
+            paymentStatus: "success",
+          });
+
+          if (!confirmedBooking) {
+            throw new StoreError(
+              `Booking ${bookingId} was not found.`,
+              404,
+              "BOOKING_NOT_FOUND",
+            );
+          }
+
+          return {
+            booking: mapBooking(confirmedBooking),
+            paid: true,
+            expired: false,
+            releasedTicketIds: [],
+          };
+        },
+        { isolationLevel: IsolationLevel.Serializable },
+      );
+    } catch (error) {
+      if (error instanceof StoreError) {
+        throw error;
+      }
+      if (isPrismaSqlState(error, "40001") && attempt < maxAttempts) {
+        continue;
+      }
+      throw error;
+    }
+  }
+
+  throw new StoreError(
+    "Unable to process payment due to contention.",
+    409,
+    "TICKET_CONFLICT",
+  );
+}
+
+export async function cancelBooking(
+  bookingId: string,
+): Promise<{ booking: BookingRecord; releasedTicketIds: string[] }> {
+  return db.transaction(
+    async (tx) => {
+      const existing = await tx.orm.public.Booking.where({
+        id: bookingId,
+      }).first();
+      if (!existing) {
+        throw new StoreError(
+          `Booking ${bookingId} was not found.`,
+          404,
+          "BOOKING_NOT_FOUND",
+        );
+      }
+      if (existing.status === "cancelled") {
+        return { booking: mapBooking(existing), releasedTicketIds: [] };
+      }
+
+      const ticketIds = Array.isArray(existing.ticketIds)
+        ? [...(existing.ticketIds as string[])].sort()
+        : [];
+
+      // await tx.orm.public.ActiveBookingTicket.where({
+      //   bookingId,
+      // }).deleteAndCount();
+
+      if (ticketIds.length > 0) {
+        await tx.orm.public.Ticket.where((t) =>
+          and(t.id.in(ticketIds)),
+        ).updateAndCount({
+          status: "available",
+          validUntil: null,
+        });
+      }
+
+      const updatedBooking = await tx.orm.public.Booking.where({
+        id: bookingId,
+      }).updateFirst({
+        status: "cancelled",
+        paymentStatus:
+          existing.status === "inProgress" ? "failed" : existing.paymentStatus,
+        cancelledAt: new Date(),
+      });
+
+      if (!updatedBooking) {
+        throw new StoreError(
+          `Booking ${bookingId} was not found.`,
+          404,
+          "BOOKING_NOT_FOUND",
+        );
+      }
+
+      return {
+        booking: mapBooking(updatedBooking),
+        releasedTicketIds: ticketIds,
+      };
+    },
+    {
+      isolationLevel: IsolationLevel.Serializable,
+    },
+  );
+}

@@ -1,9 +1,11 @@
 import express, { type Request, type Response } from "express";
 import { z } from "zod";
 import {
+  cancelBooking,
   createBooking,
   getBookings,
   getTickets,
+  payBooking,
   resetBookings,
 } from "./service/db.service";
 import { StoreError } from "./store/utils";
@@ -20,9 +22,8 @@ const CreateBookingSchema = z
           .regex(/^[A-Z0-9-]+$/, "Invalid ticket ID format")
           .max(24),
       )
-      .max(20),
+      .max(20), // max 20 tickets only to prevent hoarders
     buyerId: z.string().default("random-buyer"),
-    simulatePayment: z.enum(["success", "failure"]).default("success"),
     idempotencyKey: z.string().trim().min(4).max(120).optional(),
   })
   .refine(
@@ -31,6 +32,15 @@ const CreateBookingSchema = z
         message: "Provide specific ticketIds to book.",
       },
   );
+
+const PayBookingSchema = z.object({
+  simulatePayment: z.enum(["success", "failure"]).default("success"),
+});
+
+const BookingIdParamSchema = z
+  .string()
+  .trim()
+  .regex(/^BK-[A-F0-9]{8}$/);
 
 const ResetSchema = z.object({
   confirm: z.literal(true),
@@ -70,24 +80,24 @@ async function startServer() {
     }
   }
 
-    server.get('/api/stream', (req: Request, res: Response) => {
-    res.setHeader('Content-Type', 'text/event-stream');
-    res.setHeader('Cache-Control', 'no-cache');
-    res.setHeader('Connection', 'keep-alive');
+  server.get("/api/stream", (req: Request, res: Response) => {
+    res.setHeader("Content-Type", "text/event-stream");
+    res.setHeader("Cache-Control", "no-cache");
+    res.setHeader("Connection", "keep-alive");
     res.flushHeaders?.();
-    res.write(`data: ${JSON.stringify({ type: 'connected' })}\n\n`);
+    res.write(`data: ${JSON.stringify({ type: "connected" })}\n\n`);
     sseClients.add(res);
 
     const keepAlive = setInterval(() => {
       try {
-        res.write(': keepalive\n\n');
+        res.write(": keepalive\n\n");
       } catch {
         clearInterval(keepAlive);
         sseClients.delete(res);
       }
     }, 25000);
 
-    req.on('close', () => {
+    req.on("close", () => {
       clearInterval(keepAlive);
       sseClients.delete(res);
     });
@@ -159,6 +169,102 @@ async function startServer() {
     }
   });
 
+  server.post(
+    "/api/bookings/:bookingId/pay",
+    async (req: Request, res: Response) => {
+      const parsedId = BookingIdParamSchema.safeParse(req.params.bookingId);
+      if (!parsedId.success) {
+        res
+          .status(400)
+          .json({
+            error: "Invalid booking reference ID.",
+            code: "VALIDATION_ERROR",
+          });
+        return;
+      }
+
+      const rawBody = req.body && typeof req.body === "object" ? req.body : {};
+      const parsedBody = PayBookingSchema.safeParse(rawBody);
+      if (!parsedBody.success) {
+        res.status(400).json({
+          error: 'Provide simulatePayment as "success" or "failure".',
+          code: "VALIDATION_ERROR",
+        });
+        return;
+      }
+
+      try {
+        const result = await payBooking(
+          parsedId.data,
+          parsedBody.data.simulatePayment,
+        );
+        broadcastInventoryChange(
+          result.expired
+            ? "booking_expired"
+            : result.paid
+              ? "booking_pyament_success"
+              : "booking_payment_failed",
+        );
+
+        if (result.expired) {
+          res.status(410).json({
+            ...result,
+            error:
+              "This payment window has expired and its seats were released to other buyers.",
+            code: "HOLD_EXPIRED",
+          });
+          return;
+        }
+
+        res.json(result);
+      } catch (error) {
+        if (error instanceof StoreError) {
+          res.status(error.statusCode).json({
+            error: error.message,
+            code: error.code,
+            conflictingTicketIds: error.conflictingTicketIds,
+          });
+          return;
+        }
+        console.error("POST /api/bookings/:bookingId/pay failed:", error);
+        res
+          .status(500)
+          .json({ error: "Unable to process payment simulation." });
+      }
+    },
+  );
+
+  server.post(
+    "/api/bookings/:bookingId/cancel",
+    async (req: Request, res: Response) => {
+      const parsedId = BookingIdParamSchema.safeParse(req.params.bookingId);
+      if (!parsedId.success) {
+        res
+          .status(400)
+          .json({
+            error: "Invalid booking reference ID.",
+            code: "VALIDATION_ERROR",
+          });
+        return;
+      }
+
+      try {
+        const result = await cancelBooking(parsedId.data);
+        broadcastInventoryChange("booking_cancelled");
+        res.json(result);
+      } catch (error) {
+        if (error instanceof StoreError) {
+          res
+            .status(error.statusCode)
+            .json({ error: error.message, code: error.code });
+          return;
+        }
+        console.error("POST /api/bookings/:bookingId/cancel failed:", error);
+        res.status(500).json({ error: "Unable to cancel booking." });
+      }
+    },
+  );
+
   server.post("/api/reset-bookings", async (req: Request, res: Response) => {
     const rawBody = req.body && typeof req.body === "object" ? req.body : {};
     const parsed = ResetSchema.safeParse(rawBody);
@@ -171,7 +277,7 @@ async function startServer() {
 
     try {
       await resetBookings();
-      broadcastInventoryChange('inventory_reset');
+      broadcastInventoryChange("inventory_reset");
       res.json({
         ok: true,
         service: "show-booking-api",
@@ -198,7 +304,7 @@ async function startServer() {
   });
 
   // start server
-  const app = server.listen(PORT, () => {
+  const app = server.listen(PORT, "0.0.0.0", () => {
     console.log(`ShowBooking API server listening on http://localhost:${PORT}`);
   });
 
