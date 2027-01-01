@@ -1,32 +1,46 @@
-# React + TypeScript + Vite
+# Ticket Booking System
 
-This template provides a minimal setup to get React working in Vite with HMR and some Oxlint rules.
+An end-to-end concert ticket booking system built with **React + TypeScript** on the frontend and **Node.js + Express + TypeScript + Prisma ORM** backed directly by **PostgreSQL**.
 
-Currently, two official plugins are available:
+---
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
+## Local Development with Docker & PostgreSQL
 
-## React Compiler
+### Run Full Stack (Postgres 16 + Prisma Migrate + App)
 
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
-
-## Expanding the Oxlint configuration
-
-If you are developing a production application, we recommend enabling type-aware lint rules by installing `tsrs` and editing `.oxlintrc.json`:
-
-```json
-{
-  "$schema": "./node_modules/oxlint/configuration_schema.json",
-  "plugins": ["react", "typescript", "oxc"],
-  "options": {
-    "typeAware": true
-  },
-  "rules": {
-    "react/rules-of-hooks": "error",
-    "react/only-export-components": ["warn", { "allowConstantExport": true }]
-  }
-}
+```bash
+# 1. Start Postgres, apply Prisma migrations, and boot the app
+docker compose up --build
 ```
 
-See the [Oxlint rules documentation](https://oxc.rs/docs/guide/usage/linter/rules) for the full list of rules and categories.
+- Pass `-- --reset` to wipe bookings and re-seed fresh inventory: `npm run db:seed -- --reset`
+- App & API: `http://localhost:3000`
+- Health check: `http://localhost:3000/api/health`
+- PostgreSQL: `localhost:5432`
+
+### Run Postgres in Docker + App Locally (Separate Server & Client)
+
+```
+Create a .env file by copying .env.example file
+```
+
+```bash
+docker compose up -d db
+bun install
+bun db:generate
+bun db:migrate
+bun db:seed
+
+# Terminal 1 — Backend API (http://localhost:3001)
+bun dev:server
+
+# Terminal 2 — Frontend UI (http://localhost:3000, proxies /api to :3001)
+bun dev:client
+```
+
+Production build & start scripts can also be run separately:
+- `bun build` (runs both)
+- `bun start:server` (starts the server)
+- `bun start:client` (starts the client)
+
+*(Tables and initial ticket data are never created or seeded automatically on server boot. If `DATABASE_URL` and `PGHOST` are unset, the API server returns HTTP `503` on booking routes until PostgreSQL is configured.)*
