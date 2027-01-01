@@ -17,7 +17,7 @@ import { BigNumber } from "@prisma/orm-framework/type-implementations/big-number
 import { IsolationLevel } from "@prisma/orm-postgres/runtime";
 import { and, not, or } from "@prisma/orm-family-sql/orm-client";
 
-const VALID_UNITL = 2 * 60 * 1000; // 2 minutes validity
+const VALID_UNITL = 10 * 60 * 1000; // 10 minutes validity
 
 function isPrismaSqlState(error: unknown, sqlState: string): boolean {
   if (typeof error !== "object" || error === null) return false;
@@ -46,6 +46,21 @@ export const getTickets = async (): Promise<TicketResponse> => {
   const now = new Date();
 
   const rows = await db.orm.public.Ticket.orderBy((u) => u.id.asc()).all();
+  const allTickets = rows.map((row) => mapTicket(row, now));
+
+  return {
+    event: DEFAULT_EVENT,
+    tickets: allTickets,
+  };
+};
+
+export const getTicketsByID = async (idList: string[]): Promise<TicketResponse> => {
+  if (!db) {
+    throw new Error("DB connection failed");
+  }
+  const now = new Date();
+
+  const rows = await db.orm.public.Ticket.where((u) => u.id.in(idList)).all();
   const allTickets = rows.map((row) => mapTicket(row, now));
 
   return {
