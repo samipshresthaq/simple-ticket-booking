@@ -15,4 +15,15 @@ export default defineConfig({
       },
     },
   },
+  // Required for `vite preview` in production/Docker!
+  preview: {
+    host: "0.0.0.0",
+    port: 3000,
+    proxy: {
+      "/api": {
+        target: "http://127.0.0.1:3001",
+        changeOrigin: true,
+      },
+    },
+  },
 });
