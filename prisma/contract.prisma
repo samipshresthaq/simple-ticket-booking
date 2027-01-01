@@ -4,16 +4,38 @@ capabilities {
   +postgresDriver
 }
 
+enum TicketStatus {
+  @@type("pg/text@1")
+  Available = "available"
+  Reserved = "reserved"
+  Booked = "booked"
+}
+
+enum PaymentStatus {
+  @@type("pg/text@1")
+  Success = "success"
+  Pending = "pending"
+  Failed = "failed"
+}
+
+enum BookingStatus {
+  @@type("pg/text@1")
+  Confirmed = "confirmed"
+  InProgress = "inProgress"
+  Cancelled = "cancelled"
+}
+
 model Ticket {
   id            String                           @id
   eventId       String                           @map("event_id")
   tier          String
   seatNumber    Int                              @map("seat_number")
   price         Decimal(precision: 10, scale: 2) @map("price")
-  status        String                           @default("available")
+  status        TicketStatus                     @default(Available)
+  validUntil    TimestamptzJsDate(6)?            @map("valid_until")
   activeBooking ActiveBookingTicket?
 
-  @@index([tier, status, id], map: "idx_tickets_tier_status")
+  @@index([tier, status, id], name: "idx_tickets_tier_status")
   @@map("tickets")
 }
 
@@ -25,8 +47,8 @@ model Booking {
   tierCounts     Json                             @map("tier_counts")
   totalUsd       Decimal(precision: 10, scale: 2) @map("total_usd")
   currency       String                           @default("USD")
-  paymentStatus  String                           @map("payment_status")
-  status         String
+  paymentStatus  PaymentStatus                    @map("payment_status")
+  status         BookingStatus
   idempotencyKey String?                          @unique @map("idempotency_key")
   createdAt      TimestamptzJsDate(6)             @default(now()) @map("created_at")
   cancelledAt    TimestamptzJsDate(6)?            @map("cancelled_at")

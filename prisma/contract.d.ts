@@ -18,7 +18,7 @@ import type {
 } from '@prisma/orm-postgres/contract-types';
 
 export type StorageHash =
-  StorageHashBase<'a48cfc178c66e30466f1614571801fce6e4fb01048933b19d0c7f9941179376b'>;
+  StorageHashBase<'9bc835a041d23b0639104cdeb7f82db8057b4086890a94ce123ce68e8f8ded51'>;
 export type ExecutionHash = ExecutionHashBase<string>;
 export type ProfileHash =
   ProfileHashBase<'920532fde7341fbe4f5288c999ab3fa01252b7c83634ff4234ad3e8c751e2cc7'>;
@@ -289,7 +289,28 @@ type DefaultLiteralValue<CodecId extends string, Encoded> = CodecId extends keyo
   : Encoded;
 type ParameterizedOutputTypeFunctions = PgParameterizedOutputTypes;
 
-type FieldTypeOverrides = {};
+type FieldTypeOverrides = {
+  readonly public: {
+    readonly models: {
+      readonly Booking: {
+        readonly paymentStatus: {
+          readonly output: 'success' | 'pending' | 'failed';
+          readonly input: 'success' | 'pending' | 'failed';
+        };
+        readonly status: {
+          readonly output: 'confirmed' | 'inProgress' | 'cancelled';
+          readonly input: 'confirmed' | 'inProgress' | 'cancelled';
+        };
+      };
+      readonly Ticket: {
+        readonly status: {
+          readonly output: 'available' | 'reserved' | 'booked';
+          readonly input: 'available' | 'reserved' | 'booked';
+        };
+      };
+    };
+  };
+};
 export type FieldOutputTypes = FieldTypesFromDomain<
   ContractBase['domain']['namespaces'],
   CodecTypes,
@@ -306,7 +327,26 @@ export type FieldInputTypes = FieldTypesFromDomain<
   'input',
   ContractBase['storage']['namespaces']
 >;
-type ColumnTypeOverrides = {};
+type ColumnTypeOverrides = {
+  readonly public: {
+    readonly bookings: {
+      readonly payment_status: {
+        readonly output: 'success' | 'pending' | 'failed';
+        readonly input: 'success' | 'pending' | 'failed';
+      };
+      readonly status: {
+        readonly output: 'confirmed' | 'inProgress' | 'cancelled';
+        readonly input: 'confirmed' | 'inProgress' | 'cancelled';
+      };
+    };
+    readonly tickets: {
+      readonly status: {
+        readonly output: 'available' | 'reserved' | 'booked';
+        readonly input: 'available' | 'reserved' | 'booked';
+      };
+    };
+  };
+};
 export type StorageColumnTypes = ColumnTypesFromStorage<
   ContractBase['storage'],
   CodecTypes,
@@ -354,6 +394,7 @@ export namespace Models {
     seatNumber: FieldOutputTypes['public']['Ticket']['seatNumber'];
     status: FieldOutputTypes['public']['Ticket']['status'];
     tier: FieldOutputTypes['public']['Ticket']['tier'];
+    validUntil: FieldOutputTypes['public']['Ticket']['validUntil'];
     activeBooking: public_ActiveBookingTicket | null;
     readonly [RelationKeys]?: 'activeBooking';
   };
@@ -576,17 +617,39 @@ type ContractBase = Omit<
                   readonly nullable: false;
                   readonly many: false;
                 };
+                readonly valid_until: {
+                  readonly dataType: 'pg/timestamptz';
+                  readonly codecId: 'pg/timestamptz-date@1';
+                  readonly nullable: true;
+                  readonly typeParams: { readonly precision: 6 };
+                  readonly many: false;
+                };
               };
               primaryKey: { readonly columns: readonly ['id'] };
               uniques: readonly [];
               indexes: readonly [
                 {
-                  readonly name: 'idx_tickets_tier_status';
+                  readonly name: 'idx_tickets_tier_status_0e10bec2';
+                  readonly prefix: 'idx_tickets_tier_status';
                   readonly columns: readonly ['tier', 'status', 'id'];
                   readonly unique: false;
                 },
               ];
               foreignKeys: readonly [];
+            };
+          };
+          readonly valueSet: {
+            readonly BookingStatus: {
+              readonly kind: 'valueSet';
+              readonly values: readonly ['confirmed', 'inProgress', 'cancelled'];
+            };
+            readonly PaymentStatus: {
+              readonly kind: 'valueSet';
+              readonly values: readonly ['success', 'pending', 'failed'];
+            };
+            readonly TicketStatus: {
+              readonly kind: 'valueSet';
+              readonly values: readonly ['available', 'reserved', 'booked'];
             };
           };
         };
@@ -790,6 +853,14 @@ type ContractBase = Omit<
                 readonly nullable: false;
                 readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
               };
+              readonly validUntil: {
+                readonly nullable: true;
+                readonly type: {
+                  readonly kind: 'scalar';
+                  readonly codecId: 'pg/timestamptz-date@1';
+                  readonly typeParams: { readonly precision: 6 };
+                };
+              };
             };
             readonly relations: {
               readonly activeBooking: {
@@ -815,9 +886,53 @@ type ContractBase = Omit<
                 readonly seatNumber: { readonly column: 'seat_number' };
                 readonly status: { readonly column: 'status' };
                 readonly tier: { readonly column: 'tier' };
+                readonly validUntil: { readonly column: 'valid_until' };
               };
             };
           };
+        };
+        readonly enum: {
+          readonly BookingStatus: {
+            readonly codecId: 'pg/text@1';
+            readonly members: readonly [
+              { readonly name: 'Confirmed'; readonly value: 'confirmed' },
+              { readonly name: 'InProgress'; readonly value: 'inProgress' },
+              { readonly name: 'Cancelled'; readonly value: 'cancelled' },
+            ];
+          };
+          readonly PaymentStatus: {
+            readonly codecId: 'pg/text@1';
+            readonly members: readonly [
+              { readonly name: 'Success'; readonly value: 'success' },
+              { readonly name: 'Pending'; readonly value: 'pending' },
+              { readonly name: 'Failed'; readonly value: 'failed' },
+            ];
+          };
+          readonly TicketStatus: {
+            readonly codecId: 'pg/text@1';
+            readonly members: readonly [
+              { readonly name: 'Available'; readonly value: 'available' },
+              { readonly name: 'Reserved'; readonly value: 'reserved' },
+              { readonly name: 'Booked'; readonly value: 'booked' },
+            ];
+          };
+        };
+        readonly enumMemberTypes?: {
+          readonly BookingStatus: readonly [
+            { readonly name: 'Confirmed'; readonly value: 'confirmed' },
+            { readonly name: 'InProgress'; readonly value: 'inProgress' },
+            { readonly name: 'Cancelled'; readonly value: 'cancelled' },
+          ];
+          readonly PaymentStatus: readonly [
+            { readonly name: 'Success'; readonly value: 'success' },
+            { readonly name: 'Pending'; readonly value: 'pending' },
+            { readonly name: 'Failed'; readonly value: 'failed' },
+          ];
+          readonly TicketStatus: readonly [
+            { readonly name: 'Available'; readonly value: 'available' },
+            { readonly name: 'Reserved'; readonly value: 'reserved' },
+            { readonly name: 'Booked'; readonly value: 'booked' },
+          ];
         };
       };
     };

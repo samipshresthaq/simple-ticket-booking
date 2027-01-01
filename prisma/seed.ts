@@ -2,6 +2,7 @@ import { BigNumber } from "@prisma/orm-postgres/runtime";
 import { db } from "./db.ts";
 import { buildInitialTickets } from "./utils";
 import { all } from "@prisma/orm-family-sql/orm-client";
+import { TicketStatus } from "../shared/types.ts";
 
 const shouldReset = process.argv.includes("--reset");
 
@@ -18,7 +19,7 @@ async function main() {
     tier: ticket.tier,
     seatNumber: ticket.seatNumber,
     price: BigNumber(ticket.priceUsd),
-    status: "available",
+    status: "available" as TicketStatus,
   }));
 
   if (shouldReset) {
