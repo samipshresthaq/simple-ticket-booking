@@ -17,5 +17,31 @@ services:
       timeout: 3s
       retries: 10
 
+  migrate:
+    build: .
+    environment:
+      DATABASE_URL: postgresql://${PGUSER:-show}:${PGPASSWORD:-showbook_local_dev}@db:5432/${PGDATABASE:-showbook}?schema=public
+    depends_on:
+      db:
+        condition: service_healthy
+    command: sh -c "bun run db:migrate && bun run db:seed"
+    restart: "no"
+
+  app:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: showbook-app
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      NODE_ENV: production
+      PORT: 3000
+      DATABASE_URL: postgresql://${PGUSER:-show}:${PGPASSWORD:-showbook_local_dev}@db:5432/${PGDATABASE:-showbook}?schema=public
+    ports:
+      - "3000:3000"
+
 volumes:
   pgdata:

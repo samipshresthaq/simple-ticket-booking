@@ -38,7 +38,7 @@ async function main() {
     console.log(`Reset and seeded ${initialTickets.length} tickets.`);
   } else {
     await db.transaction(async (tx) => {
-      const result = await tx.orm.public.Ticket.createAll(mappedTickets);
+      const result = await tx.orm.public.Ticket.createAll(mappedTickets, { onConflict: 'skip' });
 
       console.log(
         `Seed complete: inserted ${result.length} new ticket(s) (${initialTickets.length} total catalog items).`,
