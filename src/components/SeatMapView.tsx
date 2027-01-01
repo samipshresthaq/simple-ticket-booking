@@ -1,5 +1,5 @@
 import { useMemo } from "react";
-import { Check } from "lucide-react";
+import { Check, Clock } from "lucide-react";
 import { type Ticket } from "../../shared/types.ts";
 import { formatUsd } from "../utils/utils.ts";
 
@@ -16,11 +16,9 @@ interface SeatMapSectionProps {
 export function SeatMapSection({
   tickets,
   selectedTicketIds,
-  resetting,
-  actionError,
   onToggleSeat,
   onClearSelection,
-  onOpenCheckout
+  onOpenCheckout,
 }: SeatMapSectionProps) {
   const selectedSet = useMemo(
     () => new Set(selectedTicketIds),
@@ -48,6 +46,7 @@ export function SeatMapSection({
 
   const renderSeatButton = (ticket: Ticket) => {
     const isBooked = ticket.status === "booked";
+    const isReserved = ticket.status === "reserved";
     const isSelected = selectedSet.has(ticket.id);
     const shortLabel =
       ticket.tier === "GA"
@@ -58,29 +57,34 @@ export function SeatMapSection({
       <button
         key={ticket.id}
         type="button"
-        disabled={isBooked}
+        disabled={isBooked || isReserved}
         onClick={() => onToggleSeat(ticket.id)}
         title={
-          isBooked
-            ? `${ticket.id} · Booked`
+          isBooked || isReserved
+            ? `${ticket.id} · ${isReserved ? "Reserved" : "Booked"}`
             : `${ticket.id} · ${ticket.tier} · ${formatUsd(ticket.priceUsd)} USD`
         }
         aria-label={
-          isBooked
+          isBooked || isReserved
             ? `${ticket.id} unavailable`
             : `${ticket.id} ${ticket.tier} ${formatUsd(ticket.priceUsd)} ${isSelected ? "selected" : "available"}`
         }
         className={`relative h-10 min-w-[44px] px-2 rounded-md border font-mono text-xs font-medium font-tabular transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-900 focus-visible:ring-offset-1 ${
           isBooked
             ? "bg-zinc-100 border-zinc-200 text-zinc-400 cursor-not-allowed line-through"
-            : isSelected
-              ? "bg-zinc-900 border-zinc-900 text-white shadow-sm"
-              : "bg-white border-zinc-300 text-zinc-900 hover:border-zinc-900 hover:bg-zinc-50 cursor-pointer"
+            : isReserved
+              ? "bg-orange-100 border-orange-200 text-orange-400 cursor-not-allowed"
+              : isSelected
+                ? "bg-zinc-900 border-zinc-900 text-white shadow-sm"
+                : "bg-white border-zinc-300 text-zinc-900 hover:border-zinc-900 hover:bg-zinc-50 cursor-pointer"
         }`}
       >
         <span className="flex items-center justify-center gap-1 whitespace-nowrap">
           {isSelected && (
             <Check className="w-3 h-3 shrink-0" aria-hidden="true" />
+          )}
+          {isReserved && (
+            <Clock className="w-3 h-3 shrink-0" aria-hidden="true" />
           )}
           {shortLabel}
         </span>
@@ -173,6 +177,13 @@ export function SeatMapSection({
             </div>
             <div className="flex items-center gap-2">
               <span
+                className="inline-block w-4 h-4 rounded border border-orange-200 bg-orange-100"
+                aria-hidden="true"
+              />
+              <span>Reserved</span>
+            </div>
+            <div className="flex items-center gap-2">
+              <span
                 className="inline-block w-4 h-4 rounded border border-zinc-200 bg-zinc-100"
                 aria-hidden="true"
               />
@@ -225,9 +236,7 @@ export function SeatMapSection({
             <div className="border-t border-zinc-100 pt-6">
               <div className="flex flex-wrap items-baseline justify-between gap-2 mb-4">
                 <div className="flex items-baseline gap-3">
-                  <h3 className="text-base font-semibold text-zinc-900">
-                    VIP
-                  </h3>
+                  <h3 className="text-base font-semibold text-zinc-900">VIP</h3>
                   <span className="text-xs font-mono text-zinc-500 font-tabular">
                     $100 USD
                   </span>
